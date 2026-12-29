@@ -24,6 +24,13 @@ const config: ExpoConfig = {
     // Passa a ligada, só com cifra ponta a ponta, na fase 2.
     allowBackup: false,
     predictiveBackGestureEnabled: false,
+    // O modelo do Expo pede-as, mas a app não precisa de nenhuma.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.VIBRATE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ],
     adaptiveIcon: {
       foregroundImage: './assets/icone-frente.png',
       backgroundColor: '#1F5E4B',

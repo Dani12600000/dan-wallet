@@ -1,0 +1,8 @@
+// O React Native poe este limite em 1024, o que impede o CMake de encurtar os
+// nomes dos ficheiros compilados. No Windows, o ninja falha perto dos 260
+// caracteres; com 240 o CMake encurta so os que passariam disso.
+allprojects {
+  plugins.withId('com.android.application') {
+    android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=240'
+  }
+}

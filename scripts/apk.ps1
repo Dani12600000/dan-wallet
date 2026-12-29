@@ -63,7 +63,7 @@ try {
     }
     Push-Location android
     try {
-      Invoke-Passo 'Compilar' { .\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=$Abi" --max-workers=2 --no-daemon --console=plain }
+      Invoke-Passo 'Compilar' { .\gradlew.bat :app:assembleRelease --init-script "$Copia\scripts\caminhos-curtos.gradle" "-PreactNativeArchitectures=$Abi" --max-workers=2 --no-daemon --console=plain }
     } finally { Pop-Location }
   } finally { Pop-Location }
 } finally { Pop-Location }
