@@ -1,0 +1,16 @@
+{
+  "name": "dan-wallet",
+  "private": true,
+  "workspaces": [
+    "nucleo",
+    "app"
+  ],
+  "scripts": {
+    "test": "npm test -w nucleo",
+    "tipos": "npm run tipos --workspaces"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

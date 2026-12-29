@@ -1,0 +1,35 @@
+import type { ExpoConfig } from 'expo/config';
+import { nome } from './nome.json';
+
+/**
+ * Há duas apps, que podem estar instaladas ao mesmo tempo: a de uso real e a
+ * de testes. O identificador da real nunca pode mudar: o Android passaria a
+ * tratá-la como outra app, sem os dados.
+ */
+const usoReal = process.env.VARIANTE === 'real';
+
+const config: ExpoConfig = {
+  // O nome visível muda-se só em nome.json. Não afeta os dados.
+  name: usoReal ? nome : `${nome} (testes)`,
+  slug: 'dan-wallet',
+  scheme: usoReal ? 'danwallet' : 'danwallet-dev',
+  version: '0.1.0',
+  orientation: 'portrait',
+  userInterfaceStyle: 'automatic',
+  platforms: ['android'],
+  icon: './assets/icone.png',
+  android: {
+    package: usoReal ? 'pt.dan.wallet' : 'pt.dan.wallet.dev',
+    versionCode: 1,
+    // Passa a ligada, só com cifra ponta a ponta, na fase 2.
+    allowBackup: false,
+    predictiveBackGestureEnabled: false,
+    adaptiveIcon: {
+      foregroundImage: './assets/icone-frente.png',
+      backgroundColor: '#1F5E4B',
+    },
+  },
+  plugins: ['expo-router', 'expo-sqlite', 'expo-system-ui'],
+};
+
+export default config;

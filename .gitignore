@@ -1,0 +1,21 @@
+node_modules/
+.expo/
+expo-env.d.ts
+# Gerada por "expo prebuild"
+app/android/
+app/ios/
+dist/
+*.log
+
+# Nunca vão para o Git: chaves, APK e cópias de dados
+*.keystore
+*.jks
+*.p12
+keystore.properties
+.env*
+*.apk
+*.aab
+*.db
+*.db-wal
+*.db-shm
+*.sqlite

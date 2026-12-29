@@ -1,0 +1,76 @@
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { QUANTIDADE_MAXIMA, formatarEuros, nomeDenominacao, type Denominacao } from 'nucleo';
+import { useCores } from '../tema';
+import { FormaDinheiro } from './FormaDinheiro';
+import { Texto } from './Texto';
+
+interface Props {
+  denominacao: Denominacao;
+  quantidade: number;
+  aoMudar: (quantidade: number) => void;
+}
+
+/** Uma nota ou moeda, com − e + e a quantidade, que também se pode escrever. */
+export function LinhaContagem({ denominacao, quantidade, aoMudar }: Props) {
+  const cores = useCores();
+  const nome = nomeDenominacao(denominacao);
+
+  const passo = (sinal: '−' | '+', nova: number) => {
+    const desativado = nova < 0 || nova > QUANTIDADE_MAXIMA;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={sinal === '+' ? `Mais uma de ${nome}` : `Menos uma de ${nome}`}
+        disabled={desativado}
+        onPress={() => aoMudar(nova)}
+        style={({ pressed }) => [
+          estilos.passo,
+          { backgroundColor: cores.botao, opacity: desativado ? 0.35 : pressed ? 0.6 : 1 },
+        ]}
+      >
+        <Texto forte maxFontSizeMultiplier={1.2} style={{ fontSize: 28, lineHeight: 34 }}>
+          {sinal}
+        </Texto>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={estilos.linha}>
+      <FormaDinheiro denominacao={denominacao} />
+      <View style={estilos.nome}>
+        <Texto forte>{nome}</Texto>
+        <Texto tamanho="pequeno" suave>
+          {formatarEuros(denominacao * quantidade)}
+        </Texto>
+      </View>
+      {passo('−', quantidade - 1)}
+      <TextInput
+        accessibilityLabel={`Quantidade de ${nome}`}
+        value={String(quantidade)}
+        onChangeText={(texto) => aoMudar(Number(texto.replace(/\D/g, '').replace(/^0+/, '').slice(0, 4)))}
+        keyboardType="number-pad"
+        selectTextOnFocus
+        maxFontSizeMultiplier={1.2}
+        style={[estilos.quantidade, { color: cores.texto, borderColor: cores.contorno, backgroundColor: cores.cartao }]}
+      />
+      {passo('+', quantidade + 1)}
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  linha: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nome: { flex: 1, paddingLeft: 4 },
+  passo: { width: 52, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  quantidade: {
+    width: 58,
+    height: 56,
+    borderWidth: 1,
+    borderRadius: 14,
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '700',
+    padding: 0,
+  },
+});
