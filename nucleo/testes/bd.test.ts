@@ -49,13 +49,13 @@ describe('migrações', () => {
 
 describe('recontagem', () => {
   it('a primeira contagem cria a carteira', async () => {
-    expect(await gravarRecontagem(bd, { 1000: 2, 50: 3 }, 1)).toEqual({ 1000: 2, 50: 3 });
+    expect((await gravarRecontagem(bd, { 1000: 2, 50: 3 }, 1)).acerto).toEqual({ 1000: 2, 50: 3 });
     expect(await lerCarteira(bd)).toEqual({ 1000: 2, 50: 3 });
   });
 
   it('guarda só a diferença e o estado bate certo com a soma dos movimentos', async () => {
     await gravarRecontagem(bd, { 1000: 2, 50: 3 }, 1);
-    expect(await gravarRecontagem(bd, { 1000: 1, 50: 3, 20: 1 }, 2)).toEqual({ 1000: -1, 20: 1 });
+    expect((await gravarRecontagem(bd, { 1000: 1, 50: 3, 20: 1 }, 2)).acerto).toEqual({ 1000: -1, 20: 1 });
     expect(await lerCarteira(bd)).toEqual({ 1000: 1, 50: 3, 20: 1 });
     expect(await bd.ler('SELECT denominacao, diferenca FROM acao_linha WHERE acao_id = 2 ORDER BY denominacao')).toEqual([
       { denominacao: 20, diferenca: 1 },
@@ -65,7 +65,7 @@ describe('recontagem', () => {
 
   it('fica registada mesmo quando está tudo certo', async () => {
     await gravarRecontagem(bd, { 500: 1 }, 1);
-    expect(await gravarRecontagem(bd, { 500: 1 }, 2)).toEqual({});
+    expect((await gravarRecontagem(bd, { 500: 1 }, 2)).acerto).toEqual({});
     expect(await contar('acao')).toBe(2);
   });
 

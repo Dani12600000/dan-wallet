@@ -13,9 +13,13 @@ export async function lerCarteira(bd: Bd): Promise<Quantidades> {
 /**
  * Guarda o que foi contado e o acerto face ao que estava registado. Fica
  * registada mesmo sem diferença: confirma que a carteira estava certa.
- * Devolve o acerto.
+ * Devolve o id da ação e o acerto.
  */
-export async function gravarRecontagem(bd: Bd, contadas: Quantidades, agora: number): Promise<Quantidades> {
+export async function gravarRecontagem(
+  bd: Bd,
+  contadas: Quantidades,
+  agora: number,
+): Promise<{ acaoId: number; acerto: Quantidades }> {
   if (!saoValidas(contadas)) throw new Error('As quantidades têm de ser números inteiros, sem negativos.');
 
   return bd.transacao(async () => {
@@ -39,7 +43,7 @@ export async function gravarRecontagem(bd: Bd, contadas: Quantidades, agora: num
         ]);
       }
     }
-    return acerto;
+    return { acaoId, acerto };
   });
 }
 
