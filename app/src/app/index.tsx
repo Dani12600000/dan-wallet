@@ -1,68 +1,102 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { formatarEuros, lerCarteira, resumir } from 'nucleo';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { formatarEuros, lerCarteira, lerTotaisDividas, resumir, type Bd, type Sentido } from 'nucleo';
 import { nome } from '../../nome.json';
 import { useDados } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
+import { EtiquetaSentido } from '../componentes/Sentido';
 import { Texto } from '../componentes/Texto';
 import { useCores } from '../tema';
 
+async function lerInicio(bd: Bd) {
+  const [carteira, dividas] = await Promise.all([lerCarteira(bd), lerTotaisDividas(bd)]);
+  return { ...resumir(carteira), dividas };
+}
+
 export default function Inicio() {
   const router = useRouter();
-  const { dados: carteira, erro, recarregar } = useDados(lerCarteira);
+  const { dados, erro, recarregar } = useDados(lerInicio);
 
-  if (erro) return <Aviso titulo="Não consegui ler a carteira" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
-  if (!carteira) return null;
+  if (erro) return <Aviso titulo="Não consegui ler os dados" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
+  if (!dados) return null;
 
-  const { total, notas, moedas } = resumir(carteira);
+  const { total, notas, moedas, dividas } = dados;
+  const verCarteira = () => router.push('/carteira');
+  const verDividas = (sentido: Sentido) => router.push({ pathname: '/dividas', params: { ver: sentido } });
   return (
     <Ecra
       titulo={nome}
       canto={<Botao texto="Definições" secundario aoTocar={() => router.push('/definicoes')} estilo={{ minHeight: 48 }} />}
       rodape={
         <View style={estilos.lado}>
-          <Botao texto="Ver carteira" secundario estilo={estilos.metade} aoTocar={() => router.push('/carteira')} />
           <Botao
             texto="Recontar"
+            secundario
             estilo={estilos.metade}
             aoTocar={() => router.push({ pathname: '/carteira', params: { recontar: '1' } })}
           />
+          <Botao texto="Dívida" estilo={estilos.metade} aoTocar={() => router.push('/nova-divida')} />
         </View>
       }
     >
-      <View style={estilos.total}>
-        <Texto suave>Na carteira</Texto>
+      <Pressable accessibilityRole="button" onPress={verCarteira} style={estilos.total}>
+        <Texto suave>Na carteira ›</Texto>
         <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1}>
           {formatarEuros(total)}
         </Texto>
-      </View>
+      </Pressable>
       <View style={estilos.lado}>
-        <Grupo nome={notas.quantidade === 1 ? 'nota' : 'notas'} {...notas} />
-        <Grupo nome={moedas.quantidade === 1 ? 'moeda' : 'moedas'} {...moedas} />
+        <Cartao valor={notas.valor} aoTocar={verCarteira}>
+          <Texto suave>
+            {notas.quantidade} {notas.quantidade === 1 ? 'nota' : 'notas'}
+          </Texto>
+        </Cartao>
+        <Cartao valor={moedas.valor} aoTocar={verCarteira}>
+          <Texto suave>
+            {moedas.quantidade} {moedas.quantidade === 1 ? 'moeda' : 'moedas'}
+          </Texto>
+        </Cartao>
+      </View>
+      <Texto forte style={{ marginTop: 20 }}>
+        Dívidas
+      </Texto>
+      <View style={estilos.lado}>
+        <Cartao valor={dividas.devem_me} aoTocar={() => verDividas('devem_me')}>
+          <EtiquetaSentido sentido="devem_me" />
+        </Cartao>
+        <Cartao valor={dividas.eu_devo} aoTocar={() => verDividas('eu_devo')}>
+          <EtiquetaSentido sentido="eu_devo" />
+        </Cartao>
       </View>
     </Ecra>
   );
 }
 
-function Grupo({ nome, quantidade, valor }: { nome: string; quantidade: number; valor: number }) {
+function Cartao({ valor, aoTocar, children }: { valor: number; aoTocar: () => void; children: ReactNode }) {
   const cores = useCores();
   return (
-    <View style={[estilos.grupo, { backgroundColor: cores.cartao, borderColor: cores.contorno }]}>
-      <Texto suave>
-        {quantidade} {nome}
-      </Texto>
+    <Pressable
+      accessibilityRole="button"
+      onPress={aoTocar}
+      style={({ pressed }) => [
+        estilos.cartao,
+        { backgroundColor: cores.cartao, borderColor: cores.contorno, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      {children}
       <Texto tamanho="titulo" forte adjustsFontSizeToFit numberOfLines={1}>
         {formatarEuros(valor)}
       </Texto>
-    </View>
+    </Pressable>
   );
 }
 
 const estilos = StyleSheet.create({
-  total: { paddingVertical: 28 },
+  total: { paddingVertical: 20 },
   lado: { flexDirection: 'row', gap: 12 },
   metade: { flex: 1 },
-  grupo: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, gap: 4 },
+  cartao: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, gap: 4 },
 });

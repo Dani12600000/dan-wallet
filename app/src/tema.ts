@@ -10,6 +10,8 @@ const claro = {
   sobrePrincipal: '#FFFFFF',
   botao: '#E3E8E3',
   erro: '#A3271D',
+  devemMe: '#1C6B3F',
+  euDevo: '#9A4A00',
 };
 
 const escuro: typeof claro = {
@@ -22,6 +24,8 @@ const escuro: typeof claro = {
   sobrePrincipal: '#0B2219',
   botao: '#29332E',
   erro: '#FF9B8F',
+  devemMe: '#7FD6A0',
+  euDevo: '#FFB877',
 };
 
 export type Cores = typeof claro;

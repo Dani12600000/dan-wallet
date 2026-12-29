@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCores } from '../tema';
+import { BarraDesfazer } from './BarraDesfazer';
 import { Texto } from './Texto';
 
 interface Props {
@@ -27,6 +28,7 @@ export function Ecra({ titulo, canto, rodape, children }: Props) {
       <ScrollView contentContainerStyle={estilos.conteudo} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
+      <BarraDesfazer />
       {rodape && (
         <View
           style={[

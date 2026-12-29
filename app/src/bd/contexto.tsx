@@ -1,16 +1,32 @@
 import { useFocusEffect } from 'expo-router';
-import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { Bd } from 'nucleo';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert } from 'react-native';
+import { desfazer } from 'nucleo';
 import { Aviso } from '../componentes/Aviso';
 import { mensagemDeErro } from '../erros';
-import { abrirBd } from './ligacao';
+import { abrirBd, type BdDaApp } from './ligacao';
 
-const Contexto = createContext<Bd | null>(null);
+const TEMPO_PARA_DESFAZER = 10_000;
+
+interface Dados {
+  bd: BdDaApp;
+  /** Muda quando os dados mudam sem se sair do ecrã, para ele os voltar a ler. */
+  versao: number;
+  dadosMudaram: () => void;
+  /** A ação que ainda se pode desfazer. */
+  gravada: { texto: string; acaoId: number } | null;
+  avisarGravada: (texto: string, acaoId: number) => void;
+  desfazerGravada: () => Promise<void>;
+}
+
+const Contexto = createContext<Dados | null>(null);
 
 /** Só mostra a app depois de a base de dados estar aberta e atualizada. */
 export function FornecedorBd({ children }: { children: ReactNode }) {
-  const [bd, setBd] = useState<Bd | null>(null);
+  const [bd, setBd] = useState<BdDaApp | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [versao, setVersao] = useState(0);
+  const [gravada, setGravada] = useState<Dados['gravada']>(null);
 
   const abrir = useCallback(() => {
     setErro(null);
@@ -18,23 +34,56 @@ export function FornecedorBd({ children }: { children: ReactNode }) {
   }, []);
   useEffect(abrir, [abrir]);
 
+  useEffect(() => {
+    if (!gravada) return;
+    const espera = setTimeout(() => setGravada(null), TEMPO_PARA_DESFAZER);
+    return () => clearTimeout(espera);
+  }, [gravada]);
+
+  const dados = useMemo<Dados | null>(() => {
+    if (!bd) return null;
+    const dadosMudaram = () => {
+      setGravada(null);
+      setVersao((v) => v + 1);
+    };
+    return {
+      bd,
+      versao,
+      dadosMudaram,
+      gravada,
+      avisarGravada: (texto, acaoId) => {
+        setVersao((v) => v + 1);
+        setGravada({ texto, acaoId });
+      },
+      desfazerGravada: async () => {
+        if (!gravada) return;
+        try {
+          await desfazer(bd, gravada.acaoId);
+        } catch (e) {
+          Alert.alert('Não desfiz', mensagemDeErro(e));
+        }
+        dadosMudaram();
+      },
+    };
+  }, [bd, versao, gravada]);
+
   if (erro) {
     return <Aviso titulo="Não consegui abrir os teus dados" texto={`${erro}\n\nNada foi apagado.`} acao="Tentar outra vez" aoTocar={abrir} />;
   }
-  if (!bd) return null;
-  return <Contexto value={bd}>{children}</Contexto>;
+  if (!dados) return null;
+  return <Contexto value={dados}>{children}</Contexto>;
 }
 
-export function useBd(): Bd {
-  const bd = use(Contexto);
-  if (!bd) throw new Error('useBd só funciona dentro de FornecedorBd');
-  return bd;
+export function useBd(): Dados {
+  const dados = use(Contexto);
+  if (!dados) throw new Error('useBd só funciona dentro de FornecedorBd');
+  return dados;
 }
 
-/** Lê dados sempre que o ecrã fica visível. `ler` tem de ser uma função estável. */
-export function useDados<T>(ler: (bd: Bd) => Promise<T>) {
-  const bd = useBd();
-  const [dados, setDados] = useState<T | null>(null);
+/** Lê dados sempre que o ecrã fica visível ou os dados mudam. `ler` tem de ser uma função estável. */
+export function useDados<T>(ler: (bd: BdDaApp) => Promise<T>) {
+  const { bd, versao } = useBd();
+  const [dados, setDados] = useState<T>();
   const [erro, setErro] = useState<string | null>(null);
 
   const recarregar = useCallback(async () => {
@@ -49,7 +98,30 @@ export function useDados<T>(ler: (bd: Bd) => Promise<T>) {
   useFocusEffect(
     useCallback(() => {
       void recarregar();
-    }, [recarregar]),
+      // `versao` está aqui para voltar a ler quando os dados mudam.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [recarregar, versao]),
   );
   return { dados, erro, recarregar };
+}
+
+/** Corre uma gravação de cada vez, para um toque a dobrar não gravar duas vezes. */
+export function useGravar() {
+  const ocupado = useRef(false);
+  const [aGravar, setAGravar] = useState(false);
+
+  const gravar = useCallback(async (tarefa: () => Promise<void>) => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    setAGravar(true);
+    try {
+      await tarefa();
+    } catch (e) {
+      Alert.alert('Não gravei', mensagemDeErro(e));
+    } finally {
+      ocupado.current = false;
+      setAGravar(false);
+    }
+  }, []);
+  return { aGravar, gravar };
 }

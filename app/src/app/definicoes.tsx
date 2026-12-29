@@ -11,12 +11,12 @@ import { useCores } from '../tema';
 
 export default function Definicoes() {
   const router = useRouter();
-  const bd = useBd();
+  const { bd } = useBd();
   const cores = useCores();
   const { dados: mostrar500, erro, recarregar } = useDados(lerMostrar500);
 
   if (erro) return <Aviso titulo="Não consegui ler as definições" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
-  if (mostrar500 === null) return null;
+  if (mostrar500 === undefined) return null;
 
   const mudar = async (mostrar: boolean) => {
     try {
@@ -44,6 +44,7 @@ export default function Definicoes() {
           thumbColor={cores.cartao}
         />
       </View>
+      <Botao texto="Cópias de segurança" secundario aoTocar={() => router.push('/copias')} />
     </Ecra>
   );
 }

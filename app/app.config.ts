@@ -13,16 +13,17 @@ const config: ExpoConfig = {
   name: usoReal ? nome : `${nome} (testes)`,
   slug: 'dan-wallet',
   scheme: usoReal ? 'danwallet' : 'danwallet-dev',
-  version: '0.1.0',
+  version: '0.2.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
   icon: './assets/icone.png',
   android: {
     package: usoReal ? 'pt.dan.wallet' : 'pt.dan.wallet.dev',
-    versionCode: 1,
-    // Passa a ligada, só com cifra ponta a ponta, na fase 2.
-    allowBackup: false,
+    // Sobe a cada versão instalada: o Android não repõe cópias de uma versão mais recente.
+    versionCode: 2,
+    // As regras estão em plugins/copia-automatica.js.
+    allowBackup: true,
     predictiveBackGestureEnabled: false,
     // O modelo do Expo pede-as, mas a app não precisa de nenhuma.
     blockedPermissions: [
@@ -36,7 +37,14 @@ const config: ExpoConfig = {
       backgroundColor: '#1F5E4B',
     },
   },
-  plugins: ['expo-router', 'expo-sqlite', 'expo-system-ui'],
+  plugins: [
+    'expo-router',
+    'expo-sqlite',
+    'expo-system-ui',
+    'expo-sharing',
+    './plugins/copia-automatica',
+    ...(usoReal ? ['./plugins/assinatura'] : []),
+  ],
 };
 
 export default config;

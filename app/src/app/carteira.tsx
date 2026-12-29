@@ -15,14 +15,13 @@ import {
   type Bd,
   type Quantidades,
 } from 'nucleo';
-import { useBd, useDados } from '../bd/contexto';
+import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
 import { FormaDinheiro } from '../componentes/FormaDinheiro';
 import { LinhaContagem } from '../componentes/LinhaContagem';
 import { Texto } from '../componentes/Texto';
-import { mensagemDeErro } from '../erros';
 
 async function lerEcra(bd: Bd) {
   const [carteira, mostrar500] = await Promise.all([lerCarteira(bd), lerMostrar500(bd)]);
@@ -100,10 +99,10 @@ interface PropsRecontar {
 }
 
 function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
-  const bd = useBd();
+  const { bd, avisarGravada } = useBd();
+  const { aGravar, gravar } = useGravar();
   const [contadas, setContadas] = useState<Quantidades>(registada);
   const [aConfirmar, setAConfirmar] = useState(false);
-  const [aGravarAgora, setAGravarAgora] = useState(false);
 
   const acerto = diferenca(registada, contadas);
   const mudou = Object.keys(acerto).length > 0;
@@ -130,16 +129,12 @@ function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
     return () => subscricao.remove();
   }, [recuar]);
 
-  const gravar = async () => {
-    setAGravarAgora(true);
-    try {
-      await gravarRecontagem(bd, contadas, Date.now());
+  const gravarContagem = () =>
+    gravar(async () => {
+      const { acaoId } = await gravarRecontagem(bd, contadas, Date.now());
+      avisarGravada('Recontagem gravada', acaoId);
       await aoGravar();
-    } catch (e) {
-      Alert.alert('Não gravei', mensagemDeErro(e));
-      setAGravarAgora(false);
-    }
-  };
+    });
 
   if (aConfirmar) {
     return (
@@ -147,8 +142,8 @@ function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
         titulo={mudou ? 'Diferença encontrada' : 'Está tudo certo'}
         rodape={
           <View style={estilos.lado}>
-            <Botao texto="Corrigir" secundario estilo={estilos.metade} desativado={aGravarAgora} aoTocar={recuar} />
-            <Botao texto={mudou ? 'Gravar acerto' : 'Gravar'} estilo={estilos.metade} desativado={aGravarAgora} aoTocar={gravar} />
+            <Botao texto="Corrigir" secundario estilo={estilos.metade} desativado={aGravar} aoTocar={recuar} />
+            <Botao texto={mudou ? 'Gravar acerto' : 'Gravar'} estilo={estilos.metade} desativado={aGravar} aoTocar={gravarContagem} />
           </View>
         }
       >
