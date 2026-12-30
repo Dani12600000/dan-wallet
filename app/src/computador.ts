@@ -2,6 +2,7 @@ import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } fro
 import { fetch } from 'expo/fetch';
 import { contextoDaResposta, contextoDoPedido, type Destino, type Pedido } from 'nucleo';
 import type { BdDaApp } from './bd/ligacao';
+import { mensagemDeErro } from './erros';
 
 const TEMPO_MAXIMO = 20_000;
 
@@ -39,7 +40,7 @@ async function ligar(url: string, corpo: Uint8Array): Promise<{ estado: number; 
   try {
     const resposta = await fetch(url, { method: 'POST', body: corpo as Uint8Array<ArrayBuffer>, signal: limite.signal });
     return { estado: resposta.status, corpo: new Uint8Array(await resposta.arrayBuffer()) };
-  } catch {
+  } catch (e) {
     throw new Error(
       [
         'Não cheguei ao computador. O mais provável:',
@@ -48,6 +49,7 @@ async function ligar(url: string, corpo: Uint8Array): Promise<{ estado: number; 
         '• a firewall do Windows está a bloquear o Node.js',
         '• na página está escolhida outra placa de rede',
         '• o programa foi fechado',
+        `\nDetalhe: ${mensagemDeErro(e)}`,
       ].join('\n'),
     );
   } finally {

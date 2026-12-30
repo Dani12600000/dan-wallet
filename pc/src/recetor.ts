@@ -25,8 +25,9 @@ export class Recetor {
     if (this.destino?.endereco === endereco) return;
     this.fechar();
     const servidor = createServer((pedido, resposta) => {
+      // Quem fecha a ligação é o telemóvel: se fosse o computador, o fim da resposta podia perder-se.
       this.responder(pedido).then(
-        ({ estado, corpo }) => resposta.writeHead(estado, { Connection: 'close' }).end(corpo),
+        ({ estado, corpo = Buffer.alloc(0) }) => resposta.writeHead(estado, { 'Content-Length': corpo.length }).end(corpo),
         () => resposta.destroy(),
       );
     });
