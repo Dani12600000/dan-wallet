@@ -2,9 +2,11 @@ import QRCode from 'qrcode';
 import {
   CONTA_INICIAL,
   DENOMINACOES,
+  NOTA_500,
   chaveDoNome,
   contaDoItem,
   diaDe,
+  esconder,
   escreverQr,
   filtrarHistorico,
   formatarData,
@@ -17,11 +19,15 @@ import {
   lerContas,
   lerDividas,
   lerHistorico,
+  lerMostrar500,
+  lerPessoa,
   lerPessoas,
   lerRegistos,
   lerTotaisDividas,
   nomeDenominacao,
+  nomeDoRegisto,
   resumir,
+  saldo,
   tituloDoItem,
   valorDoItem,
   type Bd,
@@ -34,15 +40,17 @@ import {
 import { nome } from '../../app/nome.json';
 import { SENHA_MINIMA, dataDaCopia, eAutomatica } from './cofre';
 import { Html, html } from './html';
-import { aEspera, enderecoDo } from './formularios';
+import { listaDeContas } from './contas';
+import { aEspera, enderecoDo } from './pecas';
 import type { Placa } from './rede';
 import type { Marcas } from './vista';
 
-export type Separador = 'carteira' | 'registar' | 'dividas' | 'historico' | 'copias' | 'ligar';
+export type Separador = 'inicio' | 'registar' | 'contas' | 'dividas' | 'historico' | 'copias' | 'ligar';
 
 const SEPARADORES: [Separador, string][] = [
-  ['carteira', 'Carteira'],
+  ['inicio', 'Início'],
   ['registar', 'Registar'],
+  ['contas', 'Contas'],
   ['dividas', 'Dívidas'],
   ['historico', 'Histórico'],
   ['copias', 'Cópias'],
@@ -50,6 +58,8 @@ const SEPARADORES: [Separador, string][] = [
 ];
 
 const SENTIDOS: Record<Sentido, string> = { devem_me: '↓ Devem-me', eu_devo: '↑ Eu devo' };
+
+const SENTIDO_DA_PESSOA: Record<Sentido, string> = { devem_me: '↓ Deve-me', eu_devo: '↑ Eu devo' };
 
 const TIPOS: Record<FiltroTipo, string> = {
   tudo: 'Tudo',
@@ -75,11 +85,14 @@ export interface Cabecalho {
   vivo?: boolean;
   /** O último pedido feito ao telemóvel. */
   barra?: Html;
+  escondidos: boolean;
+  /** Esta página, para voltar a ela depois de mostrar ou esconder os valores. */
+  voltar: string;
 }
 
-export function moldura(titulo: string, corpo: Html, { atual, copia, dados, estado, vivo, barra }: Partial<Cabecalho> = {}): string {
+export function moldura(titulo: string, corpo: Html, { atual, copia, dados, estado, vivo, barra, escondidos, voltar = '/' }: Partial<Cabecalho> = {}): string {
   const sufixo = copia ? `?copia=${encodeURIComponent(copia)}` : '';
-  return html`<!doctype html>
+  const pagina = html`<!doctype html>
     <html lang="pt-PT">
       <head>
         <meta charset="utf-8" />
@@ -90,7 +103,7 @@ export function moldura(titulo: string, corpo: Html, { atual, copia, dados, esta
       </head>
       <body>
         ${atual &&
-        html`<header data-estado="${estado}">
+        html`<header data-estado="${estado}" data-escondidos="${escondidos ? 'sim' : 'nao'}">
           <div>
             <strong>${nome}</strong>
             <nav>
@@ -100,6 +113,7 @@ export function moldura(titulo: string, corpo: Html, { atual, copia, dados, esta
               )}
             </nav>
             <small id="dados" class="suave" data-vivo>${dados !== undefined && `Dados de ${formatarDataHora(dados)}`}</small>
+            ${olho(!!escondidos, voltar)}
           </div>
         </header>`}
         <main id="principal" ${vivo && 'data-vivo'}>
@@ -110,6 +124,34 @@ export function moldura(titulo: string, corpo: Html, { atual, copia, dados, esta
         ${barra}
       </body>
     </html>`.texto;
+  // Aqui apanha tudo o que se mostra, para nenhuma página se esquecer.
+  return escondidos ? esconder(pagina) : pagina;
+}
+
+/** Fica riscado quando os valores estão escondidos. */
+function olho(escondidos: boolean, voltar: string): Html {
+  const desenho = html`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M2 12c2.5-4.5 6-6.5 10-6.5s7.5 2 10 6.5c-2.5 4.5-6 6.5-10 6.5S4.5 16.5 2 12z" /><circle cx="12" cy="12" r="3" />
+    ${escondidos && html`<path d="M4 20 20 4" />`}
+  </svg>`;
+  if (escondidos) {
+    return html`<a class="botao olho" href="/mostrar?voltar=${encodeURIComponent(voltar)}" aria-label="Mostrar os valores" title="Mostrar os valores">${desenho}</a>`;
+  }
+  return html`<form method="post" action="/esconder">
+    <input type="hidden" name="voltar" value="${voltar}" />
+    <button class="olho" aria-label="Esconder os valores" title="Esconder os valores">${desenho}</button>
+  </form>`;
+}
+
+/** Como a impressão digital na app: quem está a ver a página não os mostra só por carregar no olho. */
+export function paginaMostrar(voltar: string, erro?: string): Html {
+  return html`<form class="entrada" method="post" action="/mostrar">
+    <h1>Mostrar os valores</h1>
+    ${erro && html`<p class="erro" role="alert">${erro}</p>`}
+    <input type="hidden" name="voltar" value="${voltar}" />
+    <label>Palavra-passe das cópias <input type="password" name="senha" required autofocus autocomplete="current-password" /></label>
+    <p class="botoes"><button class="principal">Mostrar</button> <a class="botao" href="${voltar}">Cancelar</a></p>
+  </form>`;
 }
 
 export function paginaEntrada(modo: 'criar' | 'entrar', pasta: string, erro?: string): string {
@@ -193,47 +235,60 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
       }`;
 }
 
-/** Sem `marcas`, é uma cópia antiga: só para ver. */
-export async function paginaCarteira(bd: Bd, sufixo: string, marcas?: Marcas): Promise<Html> {
+/** Com a organização do ecrã inicial da app. Sem `marcas`, é uma cópia antiga: só para ver. */
+export async function paginaInicio(bd: Bd, sufixo: string, escondidos: boolean, marcas?: Marcas): Promise<Html> {
   const [quantidades, contas, totais] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
+  const { total, notas, moedas } = resumir(quantidades);
+  // Quantas são também diz quanto há.
+  const quantas = (n: number, uma: string, varias: string) => (escondidos ? `•• ${varias}` : `${n} ${n === 1 ? uma : varias}`);
+  const cartao = (endereco: string, titulo: Html | string, valor: number) =>
+    html`<a class="cartao" href="${endereco}${sufixo}"><span>${titulo}</span><strong>${formatarEuros(valor)}</strong></a>`;
+  return html`<a class="principio" href="/carteira${sufixo}">
+      <h1>Na carteira ›</h1>
+      <p class="total">${formatarEuros(total)}</p>
+    </a>
+    ${marcas &&
+    html`<p class="botoes acoes">
+      <a class="botao principal" href="/registar?tipo=gasto">Gastei</a>
+      <a class="botao principal" href="/registar?tipo=recebimento">Recebi</a>
+      <a class="botao principal" href="/registar?tipo=divida">Dívida</a>
+    </p>`}
+    <div class="lado">
+      <section>
+        <h2>Notas e moedas</h2>
+        <div class="cartoes">
+          ${cartao('/carteira', quantas(notas.quantidade, 'nota', 'notas'), notas.valor)}
+          ${cartao('/carteira', quantas(moedas.quantidade, 'moeda', 'moedas'), moedas.valor)}
+        </div>
+        <h2>Dívidas</h2>
+        <div class="cartoes">
+          ${(['devem_me', 'eu_devo'] as const).map((s) => cartao('/dividas', html`<span class="${s}">${SENTIDOS[s]}</span>`, totais[s]))}
+        </div>
+      </section>
+      ${contas.length > 1 && html`<section><h2>Contas</h2>${listaDeContas(contas, sufixo, marcas)}</section>`}
+    </div>`;
+}
+
+/** As notas e moedas, uma a uma. */
+export async function paginaCarteira(bd: Bd, sufixo: string, escondidos: boolean, marcas?: Marcas): Promise<Html> {
+  const [quantidades, mostrar500] = await Promise.all([lerCarteira(bd), lerMostrar500(bd)]);
+  // Escondidas, aparecem todas: só as que há já dizia alguma coisa.
+  const visiveis = DENOMINACOES.filter((d) => quantidades[d] || (escondidos && (d !== NOTA_500 || mostrar500)));
+  const quantas = (n: number | undefined) => (escondidos ? '•' : n);
   const { total, notas, moedas } = resumir(quantidades);
   return html`<h1>Na carteira</h1>
     <p class="total">${formatarEuros(total)}</p>
-    <div class="lado">
-      <section>
-        <h2 style="margin-top:0">Notas e moedas</h2>
-        <table>
-          <thead><tr><th>Denominação</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
-          <tbody>
-            ${DENOMINACOES.filter((d) => quantidades[d]).map(
-              (d) => html`<tr><td>${nomeDenominacao(d)}</td><td class="num">${quantidades[d]}</td><td class="num">${formatarEuros(d * quantidades[d]!)}</td></tr>`,
-            )}
-            <tr><td>Notas</td><td class="num">${notas.quantidade}</td><td class="num"><strong>${formatarEuros(notas.valor)}</strong></td></tr>
-            <tr><td>Moedas</td><td class="num">${moedas.quantidade}</td><td class="num"><strong>${formatarEuros(moedas.valor)}</strong></td></tr>
-          </tbody>
-        </table>
-        ${marcas && html`<p><a class="botao" href="/recontar">Recontar</a></p>`}
-      </section>
-      <section>
-        ${contas.length > 1 &&
-        html`<h2 style="margin-top:0">Contas</h2>
-          <table style="margin-bottom:28px">
-            <tbody>
-              ${contas.map(
-                (c) => html`<tr><td>${c.nome}</td><td class="num"><strong class="${c.saldo < 0 && 'erro'}">${formatarEuros(c.saldo)}</strong></td></tr>`,
-              )}
-            </tbody>
-          </table>`}
-        <h2 style="margin-top:0">Dívidas</h2>
-        <table>
-          <tbody>
-            ${(['devem_me', 'eu_devo'] as const).map(
-              (s) => html`<tr><td class="${s}">${SENTIDOS[s]}</td><td class="num"><strong>${formatarEuros(totais[s])}</strong></td></tr>`,
-            )}
-          </tbody>
-        </table>
-      </section>
-    </div>
+    ${marcas && html`<p class="botoes"><a class="botao" href="/recontar">Recontar</a></p>`}
+    <table class="estreita">
+      <thead><tr><th>Denominação</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        ${visiveis.map(
+          (d) => html`<tr><td>${nomeDenominacao(d)}</td><td class="num">${quantas(quantidades[d])}</td><td class="num">${formatarEuros(d * (quantidades[d] ?? 0))}</td></tr>`,
+        )}
+        <tr><td>Notas</td><td class="num">${quantas(notas.quantidade)}</td><td class="num"><strong>${formatarEuros(notas.valor)}</strong></td></tr>
+        <tr><td>Moedas</td><td class="num">${quantas(moedas.quantidade)}</td><td class="num"><strong>${formatarEuros(moedas.valor)}</strong></td></tr>
+      </tbody>
+    </table>
     ${linkCsv('carteira', sufixo)}`;
 }
 
@@ -250,21 +305,90 @@ export async function paginaDividas(bd: Bd, sufixo: string, marcas?: Marcas): Pr
       ${await linhas(dividas.filter((d) => d.sentido === sentido && d.falta > 0))}
     </section>`;
   return html`<h1>Dívidas</h1>
-    ${marcas && html`<p><a class="botao" href="/registar?tipo=divida">Nova dívida</a></p>`}
+    <p class="botoes">
+      ${marcas && html`<a class="botao" href="/registar?tipo=divida">Nova dívida</a>`} <a class="botao" href="/pessoas${sufixo}">Pessoas</a>
+    </p>
     <div class="lado">${await coluna('devem_me')} ${await coluna('eu_devo')}</div>
     ${pagas.length > 0 && html`<h2>Pagas</h2>${await linhas(pagas)}`} ${linkCsv('dividas', sufixo)}`;
 }
 
-async function linhaDivida(bd: Bd, d: Divida, sufixo: string, marcas?: Marcas): Promise<Html> {
+/** `naPessoa`: na ficha dela, onde o nome já está no título. */
+async function linhaDivida(bd: Bd, d: Divida, sufixo: string, marcas?: Marcas, naPessoa = false): Promise<Html> {
   const registos = await lerRegistos(bd, d.id);
   const criou = registos.find((r) => r.tipo === 'inicial')!.acaoId;
-  const nota = [d.descricao, `desde ${formatarData(d.criadaEm)}`, d.dataLimite && `até ${formatarDia(d.dataLimite)}`];
+  const paga = d.falta === 0;
+  const passou = !paga && !!d.dataLimite && d.dataLimite < diaDe(Date.now());
+  const desde = `desde ${formatarData(d.criadaEm)}`;
+  const nota = [naPessoa ? SENTIDO_DA_PESSOA[d.sentido] : d.descricao, desde, d.dataLimite && !passou && `até ${formatarDia(d.dataLimite)}`];
   const espera = registos.find((r) => marcas?.aEspera.has(r.acaoId));
   const id = encodeURIComponent(marcas?.ref(criou) ?? criou);
   return html`<a class="linha" href="/divida?id=${id}${sufixo.replace('?', '&')}">
-    <span>${d.pessoa} ${espera && aEspera(marcas, espera.acaoId)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></span>
-    <strong>${d.falta === 0 ? 'Paga' : formatarEuros(d.falta)}</strong>
+    <span>
+      ${naPessoa ? (d.descricao ?? 'Dívida') : d.pessoa} ${espera && aEspera(marcas, espera.acaoId)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small>
+      ${passou && html`<br /><small class="erro">O prazo passou: ${formatarDia(d.dataLimite!)}</small>`}
+    </span>
+    <strong>${paga ? 'Paga' : formatarEuros(d.falta)}</strong>
   </a>`;
+}
+
+const enderecoDaPessoa = (nome: string, sufixo: string) => `/pessoa?nome=${encodeURIComponent(nome)}${sufixo.replace('?', '&')}`;
+const situacaoDe = (final: number) =>
+  final === 0 ? html`<span class="suave">Contas certas</span>` : html`<span class="${final > 0 ? 'devem_me' : 'eu_devo'}">${SENTIDO_DA_PESSOA[final > 0 ? 'devem_me' : 'eu_devo']}</span>`;
+
+export async function paginaPessoas(bd: Bd, sufixo: string): Promise<Html> {
+  const pessoas = await lerPessoas(bd);
+  return html`<h1>Pessoas</h1>
+    ${pessoas.length === 0 && html`<p class="suave">As pessoas aparecem aqui quando registares dívidas.</p>`}
+    <div class="estreita">
+      ${pessoas.map(
+        (p) => html`<a class="linha" href="${enderecoDaPessoa(p.nome, sufixo)}">
+          <span>${p.nome}<br /><small>${situacaoDe(p.saldo)}</small></span> <strong>${formatarEuros(Math.abs(p.saldo))}</strong>
+        </a>`,
+      )}
+    </div>`;
+}
+
+/** Procura-se pelo nome, porque o número de uma pessoa ainda pode mudar até chegar ao telemóvel. */
+export async function acharPessoa(bd: Bd, nome: string): Promise<number | null> {
+  return (await lerPessoas(bd)).find((p) => chaveDoNome(p.nome) === chaveDoNome(nome))?.id ?? null;
+}
+
+export async function paginaPessoa(bd: Bd, id: number, sufixo: string, marcas?: Marcas): Promise<Html> {
+  const { nome: quem, dividas, registos } = (await lerPessoa(bd, id))!;
+  const final = saldo(dividas);
+  const grupo = async (titulo: string, lista: Divida[]) =>
+    lista.length > 0 && html`<h2>${titulo}</h2>${await Promise.all(lista.map((d) => linhaDivida(bd, d, sufixo, marcas, true)))}`;
+  return html`<h1>${quem}</h1>
+    <p>${situacaoDe(final)}</p>
+    <p class="total">${formatarEuros(Math.abs(final))}</p>
+    ${marcas &&
+    html`<p class="botoes">
+      <a class="botao" href="/registar?tipo=divida&pessoa=${encodeURIComponent(quem)}">Nova dívida</a>
+      <a class="botao" href="/imagem?pessoa=${encodeURIComponent(quem)}">Enviar imagem</a>
+    </p>`}
+    <div class="lado">
+      <section>
+        ${await grupo('Por pagar', dividas.filter((d) => d.falta > 0))}
+        ${await grupo('Pagas', dividas.filter((d) => d.falta === 0))}
+      </section>
+      <section>
+        <h2>Histórico</h2>
+        <table>
+          <tbody>
+            ${registos.map((r) => {
+              const nome = html`${nomeDoRegisto(r)} · ${SENTIDO_DA_PESSOA[r.sentido].slice(2).toLowerCase()}`;
+              return html`<tr>
+                <td>
+                  ${marcas ? html`<a href="${enderecoDo(marcas, r.acaoId)}">${nome}</a> ${aEspera(marcas, r.acaoId)}` : nome}<br />
+                  <small class="suave">${[!r.juros && r.motivo, formatarDataHora(r.data)].filter(Boolean).join(' · ')}</small>
+                </td>
+                <td class="num">${r.tipo === 'pagamento' ? '−' : '+'}${formatarEuros(r.valor)}</td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+      </section>
+    </div>`;
 }
 
 export function lerFiltro(p: URLSearchParams): Filtro {
@@ -343,7 +467,7 @@ export function paginaCopias(copias: string[], pasta: string, aVer: string | und
         ${copias.map(
           (c, i) => html`<tr>
             <td>${formatarDataHora(dataDaCopia(c))}${i === 0 && ' · a mais recente'}${eAutomatica(c) && ' · automática'}${c === aVer && ' · a ver'}</td>
-            <td class="num"><a class="botao" href="/carteira${i === 0 ? '' : `?copia=${encodeURIComponent(c)}`}">Ver</a></td>
+            <td class="num"><a class="botao" href="/inicio${i === 0 ? '' : `?copia=${encodeURIComponent(c)}`}">Ver</a></td>
             <td class="num">
               <form method="post" action="/para-repor"><button name="copia" value="${c}">Repor no telemóvel</button></form>
             </td>

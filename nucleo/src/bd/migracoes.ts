@@ -123,6 +123,10 @@ export const MIGRACOES: readonly string[] = [
   ALTER TABLE recebido ADD COLUMN acao_id INTEGER;
   CREATE INDEX recebido_acao ON recebido (acao_id);
   `,
+  // O mesmo para a conta que cada pedido criou.
+  `
+  ALTER TABLE recebido ADD COLUMN conta_id INTEGER;
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {

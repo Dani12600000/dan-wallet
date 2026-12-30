@@ -39,7 +39,7 @@ export async function lerUltimaConta(bd: Bd): Promise<number> {
 }
 
 /** `valor` é o que já lhe pertence do dinheiro que está na carteira, e sai da conta inicial. */
-export async function criarConta(bd: Bd, nome: string, valor: Centimos, agora: number): Promise<{ contaId: number }> {
+export async function criarConta(bd: Bd, nome: string, valor: Centimos, agora: number): Promise<{ contaId: number; acaoId: number | null }> {
   return bd.transacao(async () => {
     const { limpo, existente } = await conferirNome(bd, nome);
     if (existente && !existente.apagada) throw new Error('Já tens uma conta com esse nome.');
@@ -47,8 +47,8 @@ export async function criarConta(bd: Bd, nome: string, valor: Centimos, agora: n
     if (existente) await bd.correr('UPDATE conta SET nome = ?, apagada = 0 WHERE id = ?', [limpo, existente.id]);
     const contaId =
       existente?.id ?? (await bd.correr('INSERT INTO conta (nome, nome_chave) VALUES (?, ?)', [limpo, chaveDoNome(limpo)]));
-    if (valor) await inserirTransferencia(bd, { de: CONTA_INICIAL, para: contaId, valor }, agora);
-    return { contaId };
+    const acaoId = valor ? await inserirTransferencia(bd, { de: CONTA_INICIAL, para: contaId, valor }, agora) : null;
+    return { contaId, acaoId };
   });
 }
 
@@ -71,6 +71,19 @@ export async function apagarConta(bd: Bd, id: number): Promise<void> {
     const [usos] = await bd.ler<{ n: number }>('SELECT COUNT(*) AS n FROM acao WHERE conta_id = ? OR para_conta_id = ?', [id, id]);
     await bd.correr(usos!.n ? 'UPDATE conta SET apagada = 1 WHERE id = ?' : 'DELETE FROM conta WHERE id = ?', [id]);
   });
+}
+
+/** De onde e para onde passar dinheiro, enquanto não se escolher. `pedida` é a conta em que se estava. */
+export function proporPassagem(
+  contas: readonly Conta[],
+  { pedida: id, de: escolhaDe, para: escolhaPara }: { pedida?: number | null; de?: number | null; para?: number | null },
+): { de: number; para: number | null } {
+  const pedida = contas.find((c) => c.id === id);
+  // Uma conta negativa abre como destino, porque é a ela que falta dinheiro.
+  const de = escolhaDe ?? (pedida && pedida.saldo >= 0 ? pedida.id : null) ?? contas.find((c) => c.saldo > 0 && c.id !== pedida?.id)?.id ?? CONTA_INICIAL;
+  const outras = contas.filter((c) => c.id !== de);
+  const para = [escolhaPara, pedida?.id, CONTA_INICIAL].find((p) => outras.some((c) => c.id === p)) ?? outras[0]?.id ?? null;
+  return { de, para };
 }
 
 export interface Transferencia {

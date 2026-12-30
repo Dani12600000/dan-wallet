@@ -7,6 +7,7 @@ import {
   direcaoAoEmprestar,
   direcaoAoPagar,
   dividirPagamento,
+  esconder,
   formatarEuros,
   lerDivida,
   registarPagamento,
@@ -21,7 +22,7 @@ import { Ecra } from '../componentes/Ecra';
 import { EcraNotas } from '../componentes/EcraNotas';
 import { Opcao } from '../componentes/Opcao';
 import { Texto } from '../componentes/Texto';
-import { Escondidos, esconder } from '../escondidos';
+import { Escondidos } from '../escondidos';
 
 /** Escrever um valor extra ou um pagamento parcial de uma dívida. */
 export default function Valor() {

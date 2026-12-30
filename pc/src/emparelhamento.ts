@@ -13,6 +13,8 @@ interface Guardado {
   /** A chave definitiva e o sítio onde o telemóvel espera encontrar o computador. */
   telemovel: { chave: string; endereco: string; porta: number } | null;
   fila: NaFila[];
+  /** Se a página tapa os valores. Não muda o olho da app. */
+  escondidos?: boolean;
 }
 
 /** Quantos registos já respondidos se guardam. Têm de chegar até vir a cópia que já os traz. */
@@ -47,6 +49,14 @@ export class Emparelhamento {
 
   get ligado(): boolean {
     return Date.now() - this.visto < TEMPO_LIGADO;
+  }
+
+  get escondidos(): boolean {
+    return !!this.guardado.escondidos;
+  }
+
+  set escondidos(escondidos: boolean) {
+    this.guardar({ escondidos });
   }
 
   chaves(): Buffer[] {

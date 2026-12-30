@@ -56,8 +56,13 @@ addEventListener('input', ({ target }) => {
 });
 
 addEventListener('click', ({ target }) => {
-  const botao = target.closest?.('button[data-passo], button[data-todas]');
+  const botao = target.closest?.('button[data-passo], button[data-todas], button[data-valor]');
   if (!botao) return;
+  if (botao.dataset.valor) {
+    const { valor } = botao.form.elements;
+    valor.value = botao.dataset.valor;
+    return void valor.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   const campo = botao.dataset.passo ? botao.parentElement.querySelector('input') : botao.form.elements.todas;
   if (botao.dataset.passo) {
     const novo = Number(campo.value) + Number(botao.dataset.passo);
@@ -79,7 +84,9 @@ addEventListener('submit', (e) => {
   e.target.dataset.enviado = '1';
   vez++;
 });
-addEventListener('pageshow', () => {
+addEventListener('pageshow', (e) => {
+  // Ao voltar atrás, o que o browser guardou pode já não ser verdade, ou ter valores que entretanto se esconderam.
+  if (e.persisted) location.reload();
   for (const f of document.forms) delete f.dataset.enviado;
 });
 
@@ -93,7 +100,9 @@ if (cabecalho) {
       const { estado } = await (await fetch('/estado')).json();
       if (estado !== visto) {
         const nova = await lerPagina(location.href);
-        if (!nova.querySelector('header[data-estado]')) return void location.reload();
+        const outro = nova.querySelector('header[data-estado]');
+        // Se os valores se esconderam noutra janela, aqui também não podem ficar à vista.
+        if (outro?.dataset.escondidos !== cabecalho.dataset.escondidos) return void location.reload();
         while (premido) await esperar(30);
         // As partes vivas não têm campos por preencher.
         trocar(nova, '[data-vivo]');

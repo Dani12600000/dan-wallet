@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { use, useState } from 'react';
-import { CONTA_INICIAL, formatarEuros, lerContas, transferir } from 'nucleo';
+import { formatarEuros, lerContas, proporPassagem, transferir } from 'nucleo';
 import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
@@ -23,11 +23,8 @@ export default function Passar() {
   const [descricao, setDescricao] = useState('');
   if (!contas) return null;
 
-  // Uma conta negativa abre como destino, porque é a ela que falta dinheiro.
-  const pedida = contas.find((c) => c.id === Number(parametros.de));
-  const de = escolhaDe ?? (pedida && pedida.saldo >= 0 ? pedida.id : null) ?? contas.find((c) => c.saldo > 0 && c.id !== pedida?.id)?.id ?? CONTA_INICIAL;
+  const { de, para } = proporPassagem(contas, { pedida: Number(parametros.de), de: escolhaDe, para: escolhaPara });
   const outras = contas.filter((c) => c.id !== de);
-  const para = [escolhaPara, pedida?.id, CONTA_INICIAL].find((id) => outras.some((c) => c.id === id)) ?? outras[0]?.id ?? null;
   const origem = contas.find((c) => c.id === de);
   const valor = valorDe(texto);
 

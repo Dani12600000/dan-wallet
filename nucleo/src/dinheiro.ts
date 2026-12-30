@@ -44,3 +44,8 @@ export function lerEuros(texto: string): Centimos | null {
   if (euros === '' && centimos === '') return null;
   return Number(euros || '0') * 100 + Number(centimos.padEnd(2, '0'));
 }
+
+/** Tapa os valores num texto: "faltam 12,50 €" → "faltam ••••" */
+export function esconder(texto: string): string {
+  return texto.replace(/\d+(?:[\s.]\d{3})*,\d{2}\s?€/g, '••••');
+}

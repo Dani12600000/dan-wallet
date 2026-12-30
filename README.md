@@ -32,6 +32,7 @@ A página mostra a última cópia com os pedidos à espera já aplicados (`pc/sr
 
 - **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
 - **As cópias** ficam em `Documentos\Carteira`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.
+- **O olho** da página é independente do da app. Os valores são tapados no programa, antes de a página sair (`moldura`, em `pc/src/paginas.ts`), e só a palavra-passe os volta a mostrar.
 - O formato dos pedidos está em `nucleo/src/ligacao.ts` e o dos ficheiros em `pc/src/cofre.ts`.
 - Para experimentar sem mexer nas cópias a sério, define `CARTEIRA_PASTA` com outra pasta.
 

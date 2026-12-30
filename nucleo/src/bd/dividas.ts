@@ -37,6 +37,12 @@ export interface RegistoDivida {
   data: number;
 }
 
+const NOMES: Record<TipoRegisto, string> = { inicial: 'Valor inicial', extra: 'Valor extra', pagamento: 'Pagamento' };
+
+export function nomeDoRegisto({ tipo, juros }: Pick<RegistoDivida, 'tipo' | 'juros'>): string {
+  return juros ? 'Juros' : NOMES[tipo];
+}
+
 export interface Pessoa {
   id: number;
   nome: string;

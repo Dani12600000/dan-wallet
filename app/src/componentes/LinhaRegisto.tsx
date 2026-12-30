@@ -1,13 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { formatarDataHora, formatarEuros, type RegistoDivida } from 'nucleo';
+import { formatarDataHora, formatarEuros, nomeDoRegisto, type RegistoDivida } from 'nucleo';
 import { Texto } from './Texto';
-
-const NOMES: Record<RegistoDivida['tipo'], string> = { inicial: 'Valor inicial', extra: 'Valor extra', pagamento: 'Pagamento' };
-
-export function nomeDoRegisto(registo: RegistoDivida): string {
-  return registo.juros ? 'Juros' : NOMES[registo.tipo];
-}
 
 /** Um toque abre o registo, para o alterar ou apagar. */
 export function LinhaRegisto({ registo, nota }: { registo: RegistoDivida; nota?: string }) {

@@ -1,4 +1,4 @@
-import { descreverRemoto, formatarDataHora, formatarHora } from 'nucleo';
+import { descreverRemoto, formatarDataHora, formatarHora, type Pedida } from 'nucleo';
 import type { Emparelhamento, NaFila } from './emparelhamento';
 import { html, type Html } from './html';
 import type { Vista } from './vista';
@@ -8,6 +8,9 @@ const RESPONDIDOS = 10;
 /** Durante quanto tempo a barra mostra um pedido que já entrou, e um que foi recusado. */
 const TEMPO_DO_CERTO = 60_000;
 const TEMPO_DO_ERRO = 24 * 60 * 60_000;
+
+/** Depois de entrarem no telemóvel. */
+const NAO_SE_DESFAZEM: Pedida['tipo'][] = ['alterar', 'apagar', 'conta', 'nome_conta', 'apagar_conta'];
 
 /** O que se pediu ao telemóvel e o que ele respondeu. */
 export function listaDaFila(par: Emparelhamento, vista: Vista): Html {
@@ -30,19 +33,23 @@ export function listaDaFila(par: Emparelhamento, vista: Vista): Html {
 }
 
 /** Em todas as páginas: o último pedido, para se poder desfazer logo, e quantos faltam entrar. */
-export function barraDaFila(par: Emparelhamento, vista: Vista): Html {
+export function barraDaFila(par: Emparelhamento, vista: Vista, voltar: string): Html {
   const [ultimo] = par.fila;
   const espera = par.fila.filter((f) => !f.resultado).length;
-  const idade = ultimo?.resultado ? Date.now() - ultimo.resultado.em : 0;
-  const mostrar = ultimo && (!ultimo.resultado || idade < (ultimo.resultado.erro ? TEMPO_DO_ERRO : TEMPO_DO_CERTO));
+  const recente = ({ resultado }: NaFila) =>
+    !resultado || Date.now() - resultado.em < (resultado.erro ? TEMPO_DO_ERRO : TEMPO_DO_CERTO);
+  // Os recusados depois da última coisa que se fez aqui: antes disso já se tinham visto.
+  const recusados = par.fila.slice(1).filter((f) => f.resultado?.erro && f.resultado.em >= ultimo!.registo.data && recente(f)).length;
+  const mostrar = ultimo && (recente(ultimo) || recusados > 0);
   return html`<div id="barra" data-vivo>
     ${mostrar &&
     html`<div class="barra">
       <div>
         <strong>${descreverRemoto(ultimo.registo)}</strong> · ${situacao(ultimo, vista)}
         ${espera > 1 && html`<br /><a href="/registar#fila">${espera} à espera do telemóvel</a>`}
+        ${recusados > 0 && html`<br /><a class="erro" href="/registar#fila">${recusados === 1 ? '1 pedido não entrou' : `${recusados} pedidos não entraram`}. Ver porquê</a>`}
       </div>
-      ${voltarAtras(ultimo)}
+      ${voltarAtras(ultimo, voltar)}
     </div>`}
   </div>`;
 }
@@ -63,11 +70,12 @@ function situacao({ registo, entregue, resultado }: NaFila, vista: Vista): Html 
 }
 
 /** O que ainda não saiu daqui cancela-se; o que já entrou apaga-se com outro pedido. */
-function voltarAtras({ registo, entregue, resultado }: NaFila): Html | false {
-  if (!entregue) return html`<form method="post" action="/cancelar"><button name="id" value="${registo.id}">Desfazer</button></form>`;
-  const criou = registo.tipo !== 'alterar' && registo.tipo !== 'apagar';
-  if (!resultado || resultado.erro || !criou) return false;
-  return html`<form method="post" action="/desfazer"><button name="id" value="${registo.id}">Desfazer</button></form>`;
+function voltarAtras({ registo, entregue, resultado }: NaFila, voltar = '/registar'): Html | false {
+  const botao = (acao: string) => html`<form method="post" action="${acao}">
+    <input type="hidden" name="voltar" value="${voltar}" /><button name="id" value="${registo.id}">Desfazer</button>
+  </form>`;
+  if (!entregue) return botao('/cancelar');
+  return !!resultado && !resultado.erro && !NAO_SE_DESFAZEM.includes(registo.tipo) && botao('/desfazer');
 }
 
 const descricaoDe = ({ registo: r }: NaFila) => ('descricao' in r ? r.descricao : '');

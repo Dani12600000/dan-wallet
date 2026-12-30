@@ -1,6 +1,7 @@
 import { Children, use } from 'react';
 import { Text, type TextProps } from 'react-native';
-import { Escondidos, esconder } from '../escondidos';
+import { esconder } from 'nucleo';
+import { Escondidos } from '../escondidos';
 import { useCores } from '../tema';
 
 const TAMANHOS = { enorme: 52, titulo: 22, normal: 17, pequeno: 14 } as const;

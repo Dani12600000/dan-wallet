@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   MIGRACOES,
   acaoDaRef,
+  contaDaRef,
   criarConta,
   desfazer,
   descreverRemoto,
@@ -15,6 +16,8 @@ import {
   lerHistorico,
   lerQr,
   escreverQr,
+  imagemDaDivida,
+  imagemDaPessoa,
   marcaDoRegisto,
   migrar,
   refDaAcao,
@@ -212,6 +215,50 @@ describe('mexer no que já existe', () => {
     expect(await resumo(bd)).toEqual([[['Pai', 2000]], 3800]);
   });
 
+  it('as contas criadas, usadas e apagadas no computador são as mesmas no telemóvel', async () => {
+    const pc = abrirBdNode();
+    await migrar(pc);
+    await substituirDados(pc, bd);
+    // No telemóvel, o número que a página deu a esta conta já é de outra.
+    await criarConta(bd, 'Férias', 1000, 150);
+
+    const pedidos: RegistoRemoto[] = [];
+    const fazer = async (r: RegistoRemoto) => {
+      await gravarRemoto(pc, r, AGORA);
+      pedidos.push(r);
+    };
+    await fazer({ id: 'c', tipo: 'conta', data: 200, nome: ' Clube ', valor: 1500 });
+    await fazer(gasto({ id: 'g', data: 210, conta: 'c', valor: 500 } as object));
+    await fazer({ id: 't', tipo: 'transferencia', data: 220, de: 'c', para: 1, nomeDe: 'Clube', nomePara: 'Meu', valor: 200, descricao: '' });
+    await fazer({ id: 'n', tipo: 'nome_conta', data: 230, conta: 'c', antes: 'Clube', nome: 'Desbravadores' });
+    const edicao = { dia: '1970-01-01', descricao: 'lanche', valor: 1000, troca: { sai: { 1000: 1 }, entra: {} }, conta: 'c' };
+    await fazer({ id: 'h', tipo: 'alterar', data: 240, ...(await noRegisto(pc, (await acaoDaRef(pc, 'g'))!)), edicao });
+    await fazer({ id: 'v', tipo: 'conta', data: 250, nome: 'Vazia', valor: 0 });
+    await fazer({ id: 'x', tipo: 'apagar_conta', data: 260, conta: 'v', nome: 'Vazia' });
+
+    for (const p of pedidos) expect(await gravarRemoto(bd, p, AGORA)).not.toBeNull();
+    const saldos = async (b: Bd) => Object.fromEntries((await lerContas(b)).map((c) => [c.nome, c.saldo]));
+    expect(await saldos(pc)).toEqual({ Meu: 4200, Desbravadores: 300 });
+    expect(await saldos(bd)).toEqual({ Meu: 3200, Férias: 1000, Desbravadores: 300 });
+    expect((await contaDaRef(bd, 'c'))!.id).not.toBe((await contaDaRef(pc, 'c'))!.id);
+    expect(await contaDaRef(bd, 'v')).toBeNull();
+  });
+
+  it('nas contas, recusa o que já não bate certo e só dá para desfazer o que se desfaz por inteiro', async () => {
+    const fazer = (r: object) => gravarRemoto(bd, { data: 200, ...r } as RegistoRemoto, AGORA);
+    expect(await fazer({ id: 'c', tipo: 'conta', nome: 'Clube', valor: 1500 })).toEqual({ acaoId: null });
+    const [passei] = await lerHistorico(bd);
+    expect(await refDaAcao(bd, passei!.id)).toBe('c');
+    await expect(fazer({ id: 'd', tipo: 'conta', nome: 'clube', valor: 0 })).rejects.toThrow('Já tens');
+    await expect(fazer({ id: 'd', tipo: 'nome_conta', conta: 'c', antes: 'Outro', nome: 'Novo' })).rejects.toThrow('mudou no telemóvel');
+    await expect(fazer({ id: 'd', tipo: 'apagar_conta', conta: 'c', nome: 'Clube' })).rejects.toThrow('tem 15,00');
+    await expect(fazer({ id: 'd', tipo: 'transferencia', de: 'c', para: 1, valor: 9000 })).rejects.toThrow('só tem 15,00');
+    await expect(fazer({ id: 'd', tipo: 'transferencia', de: 'nada', para: 1, valor: 100 })).rejects.toThrow('já não existe');
+    const { acaoId } = (await fazer({ id: 'e', tipo: 'transferencia', de: 'c', para: 1, valor: 1500 }))!;
+    await desfazer(bd, [acaoId!]);
+    expect((await lerContas(bd)).map((c) => c.saldo)).toEqual([4000, 1500]);
+  });
+
   it('um pedido que a app não conhece não se grava', async () => {
     await expect(gravarRemoto(bd, { id: 'z', tipo: 'novo', data: 1 } as never, AGORA)).rejects.toThrow('Atualiza a app');
   });
@@ -225,6 +272,21 @@ it('atualiza os dados da 0.6.0 sem mudar nada', async () => {
   await migrar(antiga);
   expect(await lerHistorico(antiga)).toEqual(antes);
   expect(await antiga.ler('SELECT * FROM recebido')).toEqual([]);
+});
+
+it('a imagem diz o que falta e como lá se chegou', async () => {
+  await criar(divida({ descricao: 'Livros' }));
+  await criar(divida({ id: 'e', sentido: 'eu_devo', valor: 500, juros: 0 }));
+  const dividas = await lerDividas(bd);
+  const dele = dividas.find((d) => d.sentido === 'devem_me')!;
+  expect(await imagemDaDivida(bd, dele.id)).toMatchObject({
+    frase: 'Pai deve-me',
+    valor: 2000,
+    nota: 'Livros',
+    linhas: [{ texto: 'Valor inicial', valor: 1000 }, { texto: 'Juros', nota: '01/01/1970', valor: 1000 }],
+  });
+  expect(await imagemDaPessoa(bd, dele.pessoaId)).toMatchObject({ frase: 'Pai deve-me', valor: 1500, linhas: [{ valor: 2000 }, { valor: -500 }] });
+  expect(await imagemDaDivida(bd, 99)).toBeNull();
 });
 
 it('descreve cada registo, e o QR vai e volta', () => {

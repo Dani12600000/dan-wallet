@@ -15,7 +15,7 @@ export const ESTILO = `
 body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
 header { background: var(--cartao); border-bottom: 1px solid var(--contorno); }
 header > div, main { max-width: 960px; margin: 0 auto; padding: 0 24px; }
-header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
+header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 header strong { font-size: 18px; padding: 14px 0; }
 header small { margin-left: auto; }
 nav { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -62,13 +62,33 @@ input, select { display: block; background: var(--cartao); color: var(--texto); 
 .entrada label { margin: 16px 0; }
 button, .botao { display: inline-flex; align-items: center; border: 0; background: var(--botao); color: var(--texto); font-weight: 600; cursor: pointer; text-decoration: none; }
 [hidden] { display: none; }
-button.principal { background: var(--principal); color: var(--sobre); }
+button.principal, a.principal { background: var(--principal); color: var(--sobre); }
 .tipos { gap: 8px; margin-top: 12px; }
 .tipos a { background: var(--botao); color: var(--texto); border: 0; border-radius: 24px; padding: 10px 18px; }
 .tipos a[aria-current] { background: var(--principal); color: var(--sobre); }
 .opcao { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 !important; color: var(--texto); }
 .opcao input { width: 20px; min-height: 20px; margin: 0; }
-.botoes { display: flex; gap: 12px; margin-top: 16px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.acoes .botao { flex: 1 1 100px; max-width: 180px; justify-content: center; min-height: 52px; }
+.olho { padding: 8px 12px; }
+@media (max-width: 960px) {
+  /* O nome e o olho ficam na primeira linha, e os separadores por baixo. */
+  header strong { order: -2; padding-bottom: 6px; }
+  header > div > .olho, header > div > form { order: -1; margin-left: auto; }
+  header nav { width: 100%; margin: 0 -12px; }
+}
+.principio { display: block; width: fit-content; color: var(--texto); text-decoration: none; }
+.principio h1 { font-size: 18px; font-weight: 400; color: var(--suave); }
+.principio:hover h1 { color: var(--texto); }
+.cartoes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cartao { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px; background: var(--cartao); color: var(--texto); border: 1px solid var(--contorno); border-radius: 12px; text-decoration: none; }
+.cartao:hover { border-color: var(--suave); }
+.cartao span { color: var(--suave); }
+.cartao .devem_me { color: var(--devem); }
+.cartao .eu_devo { color: var(--devo); }
+.cartao strong { font-size: 22px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.estreita { max-width: 560px; }
+canvas { display: block; width: 390px; max-width: 100%; margin: 16px 0; border: 1px solid var(--contorno); border-radius: 4px; }
 .linha { display: flex; gap: 12px; justify-content: space-between; padding: 10px 0; color: var(--texto); text-decoration: none; border-bottom: 1px solid var(--contorno); }
 .linha:hover { background: var(--botao); }
 .linha > span { min-width: 0; overflow-wrap: anywhere; }

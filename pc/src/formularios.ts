@@ -1,4 +1,5 @@
 import {
+  CONTA_INICIAL,
   DENOMINACOES,
   ErroExcesso,
   NOTA_500,
@@ -28,6 +29,7 @@ import {
   limparNome,
   marcaDoRegisto,
   nomeDenominacao,
+  nomeDoRegisto,
   tituloDoItem,
   total,
   valorDoItem,
@@ -42,39 +44,37 @@ import {
   type Sentido,
 } from 'nucleo';
 import { html, type Html } from './html';
-import { lerQuantidades, linhaQuantidade, prepararNotas, type Notas, type Registada } from './notas';
-import type { Separador } from './paginas';
+import { lerQuantidades, type Registada } from './notas';
+import {
+  NaoExiste,
+  aEspera,
+  avisoDe,
+  avisoEscondidos,
+  campoValor,
+  contaEscolhida,
+  contaNegativa,
+  contagem,
+  emDuasColunas,
+  enderecoDo,
+  escolherConta,
+  exigirValor,
+  lerConta,
+  lerDataLimite,
+  lerSentido,
+  lerTalvezCarteira,
+  notasDe,
+  opcao,
+  paraEscrever,
+  refEscrita,
+  separadores,
+  texto,
+  trocaDe,
+  type Contexto,
+  type Formulario,
+} from './pecas';
 import { lerRef, type Marcas } from './vista';
 
-export interface Contexto {
-  bd: Bd;
-  marcas: Marcas;
-  /** O que vem no endereço. */
-  url: URLSearchParams;
-}
-
-/** O que já estava no formulário, quando se está a calcular ou há algo a corrigir. */
-export interface Escrito {
-  campos: URLSearchParams;
-  erro?: string;
-  /** Foi pago a mais, e é preciso confirmar o que fazer com o resto. */
-  excesso?: boolean;
-}
-
-export interface Formulario {
-  titulo: string;
-  separador: Separador;
-  pagina(c: Contexto, escrito?: Escrito): Promise<Html>;
-  /** O que se pede ao telemóvel. Dá erro se faltar alguma coisa. */
-  ler(c: Contexto, campos: URLSearchParams): Promise<Pedida>;
-  /** Para onde se vai depois de gravar. */
-  depois(c: Contexto): string;
-}
-
 const TIPOS = { gasto: 'Gastei', recebimento: 'Recebi', divida: 'Dívida' } as const;
-
-/** Uma dívida ou um registo que já lá não está. */
-export class NaoExiste extends Error {}
 
 /* ---------- Gastei, Recebi e Dívida ---------- */
 
@@ -88,13 +88,14 @@ const registar: Formulario = {
   separador: 'registar',
   depois: ({ url }) => `/registar?tipo=${lerTipo(url)}`,
 
-  async ler({ bd, url }, campos) {
-    const tipo = lerTipo(url);
+  async ler(c, campos) {
+    const { bd } = c;
+    const tipo = lerTipo(c.url);
     const valor = exigirValor(campos);
     const descricao = texto(campos, 'descricao');
     if (tipo !== 'divida') {
       const notas = await notasDe(bd, tipo === 'gasto' ? 'sai' : 'entra', valor, campos);
-      return { tipo, valor, descricao, conta: await lerConta(bd, campos), ...trocaDe(notas) };
+      return { tipo, valor, descricao, conta: await lerConta(c, campos), ...trocaDe(notas) };
     }
     const pessoa = limparNome(texto(campos, 'pessoa'));
     if (!pessoa) throw new Error('Falta o nome da pessoa.');
@@ -103,18 +104,20 @@ const registar: Formulario = {
     const dataLimite = lerDataLimite(campos);
     if (dataLimite && dataLimite < diaDe(Date.now())) throw new Error('A data-limite já passou.');
     const juros = campos.has('juros') ? calcularJuros(valor) : 0;
-    const daCarteira = await lerTalvezCarteira(bd, direcaoAoEmprestar(sentido), valor, campos);
+    const daCarteira = await lerTalvezCarteira(c, direcaoAoEmprestar(sentido), valor, campos);
     return { tipo, pessoa, sentido, valor, juros, descricao, dataLimite, ...daCarteira };
   },
 
-  async pagina({ bd, url }, escrito) {
+  async pagina(c, escrito) {
+    const { bd, url } = c;
     const tipo = lerTipo(url);
     const divida = tipo === 'divida';
     const campos = escrito?.campos;
-    const valorDe = (nome: string) => campos?.get(nome) ?? '';
+    // A pessoa pode vir da ficha dela.
+    const valorDe = (nome: string) => (campos ?? url).get(nome) ?? '';
     const [contas, conta, pessoas, mexe] = await Promise.all([
       lerContas(bd),
-      contaEscolhida(bd, campos),
+      contaEscolhida(c, campos),
       lerPessoas(bd),
       campos ? campos.has('mexe') : lerMexeCarteira(bd),
     ]);
@@ -126,6 +129,7 @@ const registar: Formulario = {
     return html`<h1>Registar</h1>
       ${separadores(TIPOS, tipo, (id) => `/registar?tipo=${id}`)}
       ${emDuasColunas(
+        c,
         `/registar?tipo=${tipo}`,
         html`${avisoDe(escrito)}
           ${divida &&
@@ -141,9 +145,12 @@ const registar: Formulario = {
           ${divida &&
           html`<label>Pagar até (opcional) <input type="date" name="limite" min="${diaDe(Date.now())}" value="${valorDe('limite')}" /></label>
             ${opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}`}
-          ${escolherConta(contas, conta, divida ? 'Conta, se mexeu na carteira' : 'Conta')}`,
+          ${escolherConta(c, contas, conta, divida ? 'Conta, se mexeu na carteira' : 'Conta')}`,
         notas,
-        juros && valor ? `Com ${formatarEuros(juros)} de juros, a dívida fica em ${formatarEuros(valor + juros)}.` : null,
+        [
+          !!juros && !!valor && `Com ${formatarEuros(juros)} de juros, a dívida fica em ${formatarEuros(valor + juros)}.`,
+          !!notas && contaNegativa(c, contas, conta, direcao === 'sai' ? -valor! : 0),
+        ],
         'Gravar',
       )}`;
   },
@@ -153,21 +160,23 @@ const registar: Formulario = {
 
 const recontar: Formulario = {
   titulo: 'Recontar',
-  separador: 'carteira',
+  separador: 'inicio',
   depois: () => '/carteira',
+  semValores: async () => html`<h1>Recontar</h1>${avisoEscondidos('/recontar')}`,
 
-  async ler({ bd }, campos) {
+  async ler(c, campos) {
     const contadas = lerQuantidades(campos, 'tem');
-    return { tipo: 'recontagem', contadas, total: total(contadas), conta: await lerConta(bd, campos) };
+    return { tipo: 'recontagem', contadas, total: total(contadas), conta: await lerConta(c, campos) };
   },
 
-  async pagina({ bd }, escrito) {
+  async pagina(c, escrito) {
+    const { bd, marcas } = c;
     const campos = escrito?.campos;
     const [registada, mostrar500, contas, conta] = await Promise.all([
       lerCarteira(bd),
       lerMostrar500(bd),
       lerContas(bd),
-      campos ? contaEscolhida(bd, campos) : 1,
+      campos ? contaEscolhida(c, campos) : marcas.conta(CONTA_INICIAL),
     ]);
     const contadas = campos ? lerQuantidades(campos, 'tem') : registada;
     const acerto = diferenca(registada, contadas);
@@ -192,7 +201,7 @@ const recontar: Formulario = {
             </table>
             ${mudaram.length === 0 && html`<p class="suave">Igual ao que estava registado.</p>`}
           </div>
-          ${escolherConta(contas, conta, 'De que conta é a diferença?')}
+          ${escolherConta(c, contas, conta, 'De que conta é a diferença?')}
           <p class="botoes"><button class="principal">Gravar contagem</button> <a class="botao" href="/carteira">Cancelar</a></p>
         </section>
       </form>`;
@@ -219,6 +228,10 @@ const naDivida: Formulario = {
   titulo: 'Dívida',
   separador: 'dividas',
   depois: ({ url }) => `/divida?id=${encodeURIComponent(url.get('id') ?? '')}`,
+  async semValores(c) {
+    const id = encodeURIComponent(c.url.get('id') ?? '');
+    return html`${await detalheDaDivida(c.bd, await exigirDivida(c), c.marcas)} ${avisoEscondidos(`/divida?id=${id}`)}`;
+  },
 
   async ler(c, campos) {
     const d = await exigirDivida(c);
@@ -236,7 +249,7 @@ const naDivida: Formulario = {
       sentido: d.sentido,
       valor,
       descricao: texto(campos, 'descricao'),
-      ...(await lerTalvezCarteira(c.bd, direcao, valor, campos)),
+      ...(await lerTalvezCarteira(c, direcao, valor, campos)),
     };
     if (fazer !== 'extra') return { tipo: 'pagamento', ...comum };
     return { tipo: 'extra', juros: campos.has('juros') ? calcularJuros(valor) : 0, ...comum };
@@ -250,7 +263,7 @@ const naDivida: Formulario = {
     const campos = escrito?.campos;
     const [contas, conta, mexe] = await Promise.all([
       lerContas(bd),
-      contaEscolhida(bd, campos),
+      contaEscolhida(c, campos),
       campos ? campos.has('mexe') : lerMexeCarteira(bd),
     ]);
     const pagou = d.sentido === 'devem_me' ? 'Pagou' : 'Paguei';
@@ -265,19 +278,23 @@ const naDivida: Formulario = {
       <h2>O que aconteceu?</h2>
       ${separadores(opcoes, fazer, (f) => `/divida?id=${id}&fazer=${f}`)}
       ${emDuasColunas(
+        c,
         `/divida?id=${id}&fazer=${fazer}`,
         html`${avisoDe(escrito)}
           <input type="hidden" name="falta" value="${campos?.get('falta') ?? d.falta}" />
           ${fazer !== 'tudo' && campoValor(campos?.get('valor') ?? '', true)}
           <label>Motivo (opcional) <input name="descricao" autocomplete="off" value="${campos?.get('descricao')}" /></label>
           ${fazer === 'extra' && opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}
-          ${escolherConta(contas, conta, 'Conta, se mexeu na carteira')}`,
+          ${escolherConta(c, contas, conta, 'Conta, se mexeu na carteira')}`,
         notas,
-        passaA !== null
+        [
+          passaA !== null
           ? `${juros ? `Com ${formatarEuros(juros)} de juros, a` : 'A'} dívida passa a ${formatarEuros(passaA)}.`
           : fazer === 'parte' && valor
             ? `Ficam a faltar ${formatarEuros(d.falta - abate)}.`
             : null,
+          !!notas && contaNegativa(c, contas, conta, direcao === 'sai' ? -valor! : 0),
+        ],
         fazer === 'tudo' ? `${pagou} tudo (${formatarEuros(d.falta)})` : 'Gravar',
       )}`;
   },
@@ -287,16 +304,21 @@ const naDivida: Formulario = {
 export async function detalheDaDivida(bd: Bd, d: Divida, marcas?: Marcas): Promise<Html> {
   const registos = await lerRegistos(bd, d.id);
   const nota = [d.descricao, `desde ${formatarData(d.criadaEm)}`, d.dataLimite && `até ${formatarDia(d.dataLimite)}`];
-  const nomes = { inicial: 'Valor inicial', extra: 'Valor extra', pagamento: 'Pagamento' };
+  const idDaDivida = marcas && encodeURIComponent(marcas.ref(registos.find((r) => r.tipo === 'inicial')!.acaoId));
   return html`<div id="divida" data-vivo>
     <h1>${d.pessoa}</h1>
     <p class="${d.sentido}">${d.sentido === 'devem_me' ? '↓ Deve-me' : '↑ Eu devo'}</p>
     <p class="total">${d.falta === 0 ? 'Paga' : formatarEuros(d.falta)}</p>
     <p class="suave">${nota.filter(Boolean).join(' · ')}</p>
+    ${marcas &&
+    html`<p class="botoes">
+      <a class="botao" href="/imagem?divida=${idDaDivida}">Enviar imagem</a>
+      <a class="botao" href="/pessoa?nome=${encodeURIComponent(d.pessoa)}">Tudo com ${d.pessoa}</a>
+    </p>`}
     <table>
       <tbody>
         ${registos.map((r) => {
-          const nome = html`${r.juros ? 'Juros' : nomes[r.tipo]}${r.motivo && !r.juros && ` · ${r.motivo}`}`;
+          const nome = html`${nomeDoRegisto(r)}${r.motivo && !r.juros && ` · ${r.motivo}`}`;
           return html`<tr>
             <td class="junto">${formatarDataHora(r.data)}</td>
             <td>${marcas ? html`<a href="${enderecoDo(marcas, r.acaoId)}">${nome}</a> ${aEspera(marcas, r.acaoId)}` : nome}</td>
@@ -334,6 +356,7 @@ const noRegisto: Formulario = {
   titulo: 'Registo',
   separador: 'historico',
   depois: () => '/historico',
+  semValores: async ({ url }) => html`<h1>Registo</h1>${avisoEscondidos(`/registo?id=${encodeURIComponent(url.get('id') ?? '')}`)}`,
 
   async ler(c, campos) {
     const r = await exigirRegisto(c);
@@ -345,11 +368,16 @@ const noRegisto: Formulario = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('Falta a data.');
     if (dia > diaDe(Date.now())) throw new Error('A data não pode ser no futuro.');
     const comum = { tipo: 'alterar', acao, visto, titulo: descreverRegisto(r) } as const;
-    const base = { dia, descricao: texto(campos, 'descricao'), conta: await lerConta(c.bd, campos, r.conta.id) };
+    // Só vai se mudou: a de um registo antigo pode já ter sido apagada.
+    const outraConta = (nome: string, atual: number) => {
+      const ref = refEscrita(campos, nome);
+      return ref === null || ref === c.marcas.conta(atual) ? undefined : ref;
+    };
+    const base = { dia, descricao: texto(campos, 'descricao'), conta: outraConta('conta', r.conta.id) };
     if (r.tipo === 'recontagem') return { ...comum, edicao: { ...base, contagem: lerQuantidades(campos, 'tem') } };
 
     const valor = exigirValor(campos);
-    if (r.transferencia) return { ...comum, edicao: { ...base, valor, para: Number(campos.get('para')) } };
+    if (r.transferencia) return { ...comum, edicao: { ...base, valor, para: outraConta('para', r.transferencia.para.id) } };
     const mexe = !r.divida || campos.has('mexe');
     const notas = mexe ? await notasDe(c.bd, direcaoDoItem(r), valor, campos, registadaDe(r)) : null;
     if (notas?.problema) throw new Error(notas.problema);
@@ -375,7 +403,10 @@ const noRegisto: Formulario = {
     const nova = r.tipo === 'divida_nova';
     const visto = campos?.get('visto') ?? marcaDoRegisto(r);
     const contas = await lerContas(c.bd);
-    const conta = Number(campos?.get('conta')) || r.conta.id;
+    // Uma conta já apagada não está na lista, mas é a deste registo.
+    const contasCom = ({ id, nome }: { id: number; nome: string }) =>
+      contas.some((x) => x.id === id) ? contas : [...contas, { id, nome, saldo: 0 }];
+    const conta = refEscrita(campos, 'conta') ?? c.marcas.conta(r.conta.id);
     const comJuros = campos ? campos.has('juros') : !!divida?.juros;
     const mexe = campos ? campos.has('mexe') : r.troca !== null;
     const escritoOu = (nome: string, gravado: string | null | undefined) => campos?.get(nome) ?? gravado ?? '';
@@ -388,6 +419,7 @@ const noRegisto: Formulario = {
     return html`<h1>${tituloDoItem(r)} ${aEspera(c.marcas, r.id)}</h1>
       <p class="suave">${formatarDataHora(r.data)}${alterado}</p>
       ${emDuasColunas(
+        c,
         `/registo?id=${id}`,
         html`${avisoDe(escrito)}
           <input type="hidden" name="visto" value="${visto}" />
@@ -397,10 +429,10 @@ const noRegisto: Formulario = {
           ${nova && html`<label>Pagar até (opcional) <input type="date" name="limite" value="${escritoOu('limite', r.dataLimite)}" /></label>`}
           ${divida && r.tipo !== 'divida_pagamento' && opcao('checkbox', 'juros', 'Com juros', comJuros)}
           ${divida && opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}
-          ${escolherConta(contas, conta, transferencia ? 'De' : recontagem ? 'De que conta é a diferença' : 'Conta')}
-          ${transferencia && escolherConta(contas, Number(campos?.get('para')) || transferencia.para.id, 'Para', 'para')}`,
+          ${escolherConta(c, contasCom(r.conta), conta, transferencia ? 'De' : recontagem ? 'De que conta é a diferença' : 'Conta')}
+          ${transferencia && escolherConta(c, contasCom(transferencia.para), refEscrita(campos, 'para') ?? c.marcas.conta(transferencia.para.id), 'Para', 'para')}`,
         notas ?? (recontagem ? html`<h2 style="margin-top:0">Contaste ${formatarEuros(total(contadas))}</h2>${contagem(contadas, !!contadas[NOTA_500] || (await lerMostrar500(c.bd)))}` : null),
-        comJuros && divida && valor && r.tipo !== 'divida_pagamento' ? `Juros: ${formatarEuros(jurosDe(r, valor))}.` : null,
+        [comJuros && !!divida && !!valor && r.tipo !== 'divida_pagamento' && `Juros: ${formatarEuros(jurosDe(r, valor))}.`],
         'Gravar alterações',
       )}
       <details class="apagar" id="apagar">
@@ -430,104 +462,3 @@ export const FORMULARIOS: Record<string, Formulario> = {
   '/divida': naDivida,
   '/registo': noRegisto,
 };
-
-/* ---------- Peças comuns ---------- */
-
-export const enderecoDo = (marcas: Marcas, acaoId: number) => `/registo?id=${encodeURIComponent(marcas.ref(acaoId))}`;
-export const aEspera = (marcas: Marcas | undefined, acaoId: number) =>
-  !!marcas?.aEspera.has(acaoId) && html`<small class="espera">à espera</small>`;
-
-function separadores<T extends string>(opcoes: Partial<Record<T, string>>, atual: T, endereco: (id: string) => string): Html {
-  return html`<nav class="tipos">
-    ${Object.entries(opcoes).map(([id, nome]) => html`<a href="${endereco(id)}" ${id === atual && html`aria-current="page"`}>${nome as string}</a>`)}
-  </nav>`;
-}
-
-/** Os campos à esquerda e as notas e moedas à direita, que se refazem sozinhas ao escrever. */
-function emDuasColunas(acao: string, campos: Html, notas: Notas | Html | null, resumo: string | null, botao: string): Html {
-  const daTroca = notas && 'resumo' in notas ? notas : null;
-  return html`<form class="lado" method="post" action="${acao}" data-calcular>
-    <section class="entrada">
-      ${campos}
-      <div id="resumo" data-calculado>
-        ${resumo && html`<p>${resumo}</p>`} ${daTroca && html`<p class="${daTroca.problema ? 'erro' : 'suave'}">${daTroca.resumo}</p>`}
-      </div>
-      <p><button class="principal">${botao}</button></p>
-    </section>
-    <section id="notas" data-calculado>${daTroca ? daTroca.lista : (notas as Html | null)}</section>
-  </form>`;
-}
-
-function avisoDe(escrito: Escrito | undefined): Html | false {
-  if (!escrito?.erro) return false;
-  if (!escrito.excesso) return html`<p class="erro" role="alert">${escrito.erro}</p>`;
-  // A tecla Enter usa o primeiro botão, e não pode ser o de confirmar.
-  return html`<button hidden></button><div class="aviso" role="alert">
-    <p>${escrito.erro} Queres registar o que há a mais como dívida ao contrário?</p>
-    <button name="excesso" value="1">Sim, registar</button>
-  </div>`;
-}
-
-function contagem(contadas: Quantidades, com500: boolean): Html {
-  return html`${DENOMINACOES.filter((d) => d !== NOTA_500 || com500).map((d) => linhaQuantidade('tem', d, contadas[d] ?? 0))}`;
-}
-
-const campoValor = (escrito: string, foco = false) =>
-  html`<label>Valor em euros <input name="valor" inputmode="decimal" required ${foco && 'autofocus'} autocomplete="off" placeholder="0,00" value="${escrito}" /></label>`;
-
-const opcao = (tipo: 'checkbox' | 'radio', nome: string, titulo: string, ligada: boolean, valor = 'on') =>
-  html`<label class="opcao"><input type="${tipo}" name="${nome}" value="${valor}" ${ligada && 'checked'} ${tipo === 'radio' && 'required'} /> ${titulo}</label>`;
-
-function escolherConta(contas: Conta[], escolhida: number, titulo: string, nome = 'conta'): Html | false {
-  return (
-    contas.length > 1 &&
-    html`<label>
-      ${titulo}
-      <select name="${nome}">
-        ${contas.map((c) => html`<option value="${c.id}" ${c.id === escolhida && 'selected'}>${c.nome}</option>`)}
-      </select>
-    </label>`
-  );
-}
-
-const contaEscolhida = async (bd: Bd, campos?: URLSearchParams) => Number(campos?.get('conta')) || lerUltimaConta(bd);
-
-/** Com uma conta só, o formulário não a mostra. */
-async function lerConta(bd: Bd, campos: URLSearchParams, omissao?: number): Promise<number> {
-  return Number(campos.get('conta')) || (omissao ?? (await lerContas(bd))[0]!.id);
-}
-
-const notasDe = (bd: Bd, direcao: Direcao, valor: number, campos?: URLSearchParams, registada?: Registada) =>
-  prepararNotas(bd, direcao, valor, campos, registada);
-
-function trocaDe(notas: Notas): { troca?: Notas['troca'] } {
-  if (notas.problema) throw new Error(notas.problema);
-  return notas.escolhida ? { troca: notas.troca } : {};
-}
-
-async function lerTalvezCarteira(bd: Bd, direcao: Direcao, valor: number, campos: URLSearchParams) {
-  if (!campos.has('mexe')) return { conta: null };
-  return { conta: await lerConta(bd, campos), ...trocaDe(await notasDe(bd, direcao, valor, campos)) };
-}
-
-const texto = (campos: URLSearchParams, nome: string) => (campos.get(nome) ?? '').trim();
-
-function exigirValor(campos: URLSearchParams): number {
-  const valor = lerEuros(campos.get('valor') ?? '');
-  if (!valor) throw new Error('Escreve o valor, por exemplo 12,50.');
-  return valor;
-}
-
-function lerSentido(campos?: URLSearchParams): Sentido | null {
-  const sentido = campos?.get('sentido');
-  return sentido === 'devem_me' || sentido === 'eu_devo' ? sentido : null;
-}
-
-function lerDataLimite(campos: URLSearchParams): string | null {
-  const dia = campos.get('limite') || null;
-  if (dia && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('A data-limite não está certa.');
-  return dia;
-}
-
-/** 1250 → "12,50", para preencher o campo com um valor que já existe. */
-const paraEscrever = (valor: number) => formatarEuros(valor).replace(/[\s€]/g, '');

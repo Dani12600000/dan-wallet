@@ -7,6 +7,8 @@ import {
   criarFila,
   dividaDaRef,
   formatarDataHora,
+  imagemDaDivida,
+  imagemDaPessoa,
   lerDetalhe,
   type Bd,
   type Destino,
@@ -18,13 +20,16 @@ import {
 import { abrirEmMemoria, type BdMemoria } from './bdMemoria';
 import { CLIENTE } from './cliente';
 import { Cofre, SENHA_MINIMA, SenhaErrada, dataDaCopia, existeCofre } from './cofre';
+import { FORMULARIOS_DAS_CONTAS, paginaContas } from './contas';
 import { exportarCsv, type Tabela } from './csv';
 import { Emparelhamento } from './emparelhamento';
 import { ESTILO } from './estilo';
 import { barraDaFila, listaDaFila } from './fila';
-import { FORMULARIOS, NaoExiste, detalheDaDivida, pedirParaApagar, type Contexto, type Escrito } from './formularios';
+import { FORMULARIOS as DOS_REGISTOS, detalheDaDivida, pedirParaApagar } from './formularios';
 import { html, type Html } from './html';
+import { CLIENTE_IMAGEM, paginaImagem } from './imagem';
 import {
+  acharPessoa,
   lerFiltro,
   moldura,
   paginaCarteira,
@@ -32,15 +37,22 @@ import {
   paginaDividas,
   paginaEntrada,
   paginaHistorico,
+  paginaInicio,
   paginaLigar,
+  paginaMostrar,
+  paginaPessoa,
+  paginaPessoas,
+  type Cabecalho,
   type EstadoLigacao,
   type Separador,
 } from './paginas';
+import { NaoExiste, avisoEscondidos, lerVoltar, type Contexto, type Escrito } from './pecas';
 import { Recetor, lerCorpo } from './recetor';
 import { listarPlacas } from './rede';
 import { Vista, lerRef } from './vista';
 
 const COOKIE = 'carteira';
+const FORMULARIOS = { ...DOS_REGISTOS, ...FORMULARIOS_DAS_CONTAS };
 
 const SEGURANCA = {
   'Cache-Control': 'no-store',
@@ -214,6 +226,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     if (pedido.headers.host !== new URL(programa.url).host) return enviar(resposta, 403, 'Endereço errado.', 'text/plain');
     if (url.pathname === '/estilo.css') return enviar(resposta, 200, ESTILO, 'text/css');
     if (url.pathname === '/cliente.js') return enviar(resposta, 200, CLIENTE, 'text/javascript');
+    if (url.pathname === '/imagem.js') return enviar(resposta, 200, CLIENTE_IMAGEM, 'text/javascript');
 
     const corpo = pedido.method === 'POST' ? await lerCorpo(pedido, 10_000) : null;
     const campos = new URLSearchParams(corpo?.toString() ?? '');
@@ -240,6 +253,28 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     cofre: Cofre,
     par: Emparelhamento,
   ): Promise<void> {
+    const { escondidos } = par;
+    const aqui = url.pathname + url.search;
+    const paginaCom = (titulo: string, conteudo: Html, cabecalho: Partial<Cabecalho>, codigo = 200) =>
+      enviar(resposta, codigo, moldura(titulo, conteudo, { estado: estado(), escondidos, voltar: aqui, ...cabecalho }));
+
+    if (url.pathname === '/esconder' && campos) {
+      par.escondidos = true;
+      mudancas++;
+      return ir(resposta, lerVoltar(campos));
+    }
+    if (url.pathname === '/mostrar') {
+      const voltar = lerVoltar(campos ?? url.searchParams);
+      const certa = !!campos && cofre.eEsta(campos.get('senha') ?? '');
+      if (certa) {
+        par.escondidos = false;
+        mudancas++;
+      }
+      if (certa || !escondidos) return ir(resposta, voltar);
+      const conteudo = paginaMostrar(voltar, campos ? 'A palavra-passe está errada.' : undefined);
+      return paginaCom('Mostrar os valores', conteudo, { atual: 'inicio', voltar }, campos ? 400 : 200);
+    }
+
     const copias = cofre.listar();
     const [recente] = copias;
     const formulario = Object.hasOwn(FORMULARIOS, url.pathname) ? FORMULARIOS[url.pathname] : undefined;
@@ -247,17 +282,17 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     if (formulario && !url.searchParams.has('copia')) {
       if (!recente) return ir(resposta, '/ligar');
       const dados = await abrirVista(recente);
-      const contexto: Contexto = { bd: dados.bd, marcas: await dados.marcas(par.fila), url: url.searchParams };
+      const contexto: Contexto = { bd: dados.bd, marcas: await dados.marcas(par.fila), url: url.searchParams, escondidos };
       const { titulo, separador: atual } = formulario;
+      const semValores = escondidos && formulario.semValores;
       const mostrar = async (escrito?: Escrito) => {
-        const pagina = await formulario.pagina(contexto, escrito);
+        const pagina = await (semValores ? semValores(contexto) : formulario.pagina(contexto, escrito));
         const conteudo = atual === 'registar' ? html`${pagina} ${listaDaFila(par, dados)}` : pagina;
-        const barra = atual === 'registar' ? undefined : barraDaFila(par, dados);
-        const cabecalho = { atual, dados: dataDaCopia(recente), estado: estado(), barra };
-        return enviar(resposta, escrito?.erro ? 400 : 200, moldura(titulo, conteudo, cabecalho));
+        const barra = atual === 'registar' ? undefined : barraDaFila(par, dados, aqui);
+        return paginaCom(titulo, conteudo, { atual, dados: dataDaCopia(recente), barra }, escrito?.erro ? 400 : 200);
       };
       try {
-        if (!campos) return await mostrar();
+        if (!campos || semValores) return await mostrar();
         if (campos.has('calcular')) return await mostrar({ campos });
         try {
           await pedirAoTelemovel(dados, await formulario.ler(contexto, campos));
@@ -269,7 +304,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       } catch (e) {
         if (!(e instanceof NaoExiste)) throw e;
         const conteudo = html`<h1>${e.message}</h1><p><a href="/${atual}">Voltar</a></p>`;
-        return enviar(resposta, 404, moldura(titulo, conteudo, { atual, estado: estado(), barra: barraDaFila(par, dados) }));
+        return paginaCom(titulo, conteudo, { atual, barra: barraDaFila(par, dados, `/${atual}`) }, 404);
       }
     }
 
@@ -277,7 +312,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       if (url.pathname === '/cancelar') {
         par.cancelar(campos.get('id') ?? '');
         mudancas++;
-        return ir(resposta, '/registar');
+        return ir(resposta, lerVoltar(campos));
       }
       if (url.pathname === '/desfazer' && recente) {
         const dados = await abrirVista(recente);
@@ -287,7 +322,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
         // Se já houver outros registos agarrados a este, a página dele explica o que se perde.
         if (registo && registo.levaConsigo === 0) await pedirAoTelemovel(dados, pedirParaApagar(registo, ref));
         else return ir(resposta, `/registo?id=${encodeURIComponent(ref)}`);
-        return ir(resposta, '/registar');
+        return ir(resposta, lerVoltar(campos));
       }
       if (url.pathname === '/desemparelhar') {
         par.desemparelhar();
@@ -307,7 +342,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
         ultima,
         paraRepor: paraRepor(),
       });
-      return enviar(resposta, 200, moldura('Telemóvel', pagina, { atual: 'ligar', estado: estado(), vivo: true }));
+      return paginaCom('Telemóvel', pagina, { atual: 'ligar', vivo: true });
     }
     const nome = url.searchParams.get('copia') ?? copias[0];
     if (!nome || !copias.includes(nome)) return ir(resposta, '/ligar');
@@ -315,27 +350,47 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     const sufixo = antiga ? `?copia=${encodeURIComponent(antiga)}` : '';
     if (url.pathname === '/copias') {
       // Não abre nenhuma: se a mais recente estiver estragada, é aqui que se escolhe outra.
-      const cabecalho = { atual: 'copias', copia: antiga, dados: dataDaCopia(nome), estado: estado(), vivo: !antiga } as const;
-      return enviar(resposta, 200, moldura('Cópias', paginaCopias(copias, pasta, antiga), cabecalho));
+      return paginaCom('Cópias', paginaCopias(copias, pasta, antiga), { atual: 'copias', copia: antiga, dados: dataDaCopia(nome), vivo: !antiga });
     }
     const dados = antiga ? null : await abrirVista(nome);
     const bd = dados?.bd ?? (await abrirCopia(nome));
     const marcas = dados && !url.pathname.startsWith('/csv/') ? await dados.marcas(par.fila) : undefined;
     const mostrar = (titulo: string, atual: Separador, conteudo: Html, vivo = !antiga) => {
-      const cabecalho = { atual, copia: antiga, dados: dataDaCopia(nome), estado: estado(), vivo, barra: dados ? barraDaFila(par, dados) : undefined };
-      return enviar(resposta, 200, moldura(titulo, conteudo, cabecalho));
+      return paginaCom(titulo, conteudo, { atual, copia: antiga, dados: dataDaCopia(nome), vivo, barra: dados ? barraDaFila(par, dados, aqui) : undefined });
     };
+    // Um ficheiro ou uma imagem sem os valores não servia para nada.
+    if (escondidos && (url.pathname.startsWith('/csv/') || url.pathname === '/imagem')) {
+      return mostrar('Valores escondidos', 'inicio', html`<h1>Valores escondidos</h1>${avisoEscondidos(url.pathname === '/imagem' ? aqui : '/')}`, false);
+    }
 
     switch (url.pathname) {
       case '/':
-        return ir(resposta, '/carteira');
+        return ir(resposta, '/inicio');
+      case '/inicio':
+        return mostrar('Início', 'inicio', await paginaInicio(bd, sufixo, escondidos, marcas));
       case '/carteira':
-        return mostrar('Carteira', 'carteira', await paginaCarteira(bd, sufixo, marcas));
+        return mostrar('Carteira', 'inicio', await paginaCarteira(bd, sufixo, escondidos, marcas));
+      case '/contas':
+        return mostrar('Contas', 'contas', await paginaContas(bd, sufixo, marcas));
       case '/dividas':
         return mostrar('Dívidas', 'dividas', await paginaDividas(bd, sufixo, marcas));
       case '/divida': {
         const divida = await dividaDaRef(bd, lerRef(url.searchParams.get('id')));
         return divida ? mostrar('Dívida', 'dividas', await detalheDaDivida(bd, divida)) : ir(resposta, `/dividas${sufixo}`);
+      }
+      case '/pessoas':
+        return mostrar('Pessoas', 'dividas', await paginaPessoas(bd, sufixo));
+      case '/pessoa': {
+        const id = await acharPessoa(bd, url.searchParams.get('nome') ?? '');
+        return id === null ? ir(resposta, `/pessoas${sufixo}`) : mostrar('Pessoa', 'dividas', await paginaPessoa(bd, id, sufixo, marcas));
+      }
+      case '/imagem': {
+        const quem = url.searchParams.get('pessoa');
+        const id = quem === null ? (await dividaDaRef(bd, lerRef(url.searchParams.get('divida'))))?.id : await acharPessoa(bd, quem);
+        const conteudo = id ? await (quem === null ? imagemDaDivida(bd, id) : imagemDaPessoa(bd, id)) : null;
+        if (!conteudo) return ir(resposta, '/dividas');
+        const voltar = quem === null ? `/divida${url.search.replace('divida=', 'id=')}` : `/pessoa?nome=${encodeURIComponent(quem)}`;
+        return mostrar('Imagem', 'dividas', paginaImagem(conteudo, voltar), false);
       }
       case '/historico':
         return mostrar('Histórico', 'historico', await paginaHistorico(bd, lerFiltro(url.searchParams), sufixo, antiga, marcas), false);

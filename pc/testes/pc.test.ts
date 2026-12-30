@@ -16,6 +16,7 @@ import {
   gravarRecontagem,
   gravarRemoto,
   lerCarteira,
+  lerContas,
   lerQr,
   registarPagamento,
   type Bd,
@@ -29,7 +30,7 @@ import { cifrar, decifrar } from '../src/cifra';
 import { Cofre, listarCopias } from '../src/cofre';
 import { exportarCsv } from '../src/csv';
 import { html } from '../src/html';
-import { lerFiltro, paginaCarteira, paginaHistorico } from '../src/paginas';
+import { lerFiltro, paginaHistorico, paginaInicio } from '../src/paginas';
 import { listarPlacas } from '../src/rede';
 import { arrancar, type Programa } from '../src/servidor';
 
@@ -207,7 +208,7 @@ describe('programa', () => {
     cookie = 'carteira=errado';
     expect(await (await pedir('/ligar')).text()).toContain('Palavra-passe das cópias');
     cookie = certo;
-    expect(await (await pedir('/ligar')).text()).toContain('<svg');
+    expect(await (await pedir('/ligar')).text()).toContain('class="qr"');
     expect((await entrar('palavra errada')).status).toBe(400);
   });
 
@@ -294,7 +295,7 @@ describe('programa', () => {
   it('emparelha uma só vez, e continua emparelhado depois de fechar o programa', async () => {
     await entrar();
     const qr = await ligar();
-    expect(await texto('/ligar')).toContain('<svg');
+    expect(await texto('/ligar')).toContain('class="qr"');
     // A chave do QR não serve para mais nada.
     expect((await telemovel(qr, 'repor')).estado).toBe(403);
     expect((await telemovel(qr, 'enviar', await exemplo())).estado).toBe(403);
@@ -302,7 +303,7 @@ describe('programa', () => {
     await telemovel(qr, 'emparelhar');
     const d = await emparelhar();
     expect(await texto('/ligar')).toContain('Emparelhado e ligado');
-    expect(await texto('/ligar')).not.toContain('<svg');
+    expect(await texto('/ligar')).not.toContain('class="qr"');
     expect((await telemovel(qr, 'emparelhar')).estado).toBe(403);
 
     const apanhado = await cifrarPedido(d, 'enviar', await exemplo());
@@ -319,7 +320,7 @@ describe('programa', () => {
 
     await pedir('/desemparelhar', {});
     expect((await telemovel({ ...d, porta: depois.porta }, 'repor')).estado).toBe(403);
-    expect(await texto('/ligar')).toContain('<svg');
+    expect(await texto('/ligar')).toContain('class="qr"');
   });
 
   it('a palavra-passe já conta antes da primeira cópia', async () => {
@@ -336,7 +337,7 @@ describe('programa', () => {
     await emparelhar();
     programa.recetor.destino = { ...programa.recetor.destino!, endereco: '10.0.0.9' };
     expect(await texto('/ligar')).toContain('O endereço deste computador mudou');
-    expect(await texto('/ligar')).toContain('<svg');
+    expect(await texto('/ligar')).toContain('class="qr"');
   });
 
   it('um registo feito na página chega ao telemóvel e fica com a resposta', async () => {
@@ -486,9 +487,13 @@ describe('programa', () => {
       const [criar] = await sincronizar(d);
       await sincronizar(d, [{ id: criar!.id, erro: 'Não deu.' }]);
       expect(await texto('/dividas')).toContain('↓ Devem-me: 10,00 €');
+      expect(await texto('/inicio')).toContain('1 pedido não entrou');
       const lista = await texto('/registar');
       expect(lista).toContain('Não entrou: Não deu.');
       expect(lista).toContain('Assim não vai entrar: Esta dívida já não existe.');
+      // Só avisa até se fazer outra coisa.
+      await gravar('/registar?tipo=gasto', { valor: '1' });
+      expect(await texto('/inicio')).not.toContain('não entrou');
     });
 
     it('uma app antiga não recebe pedidos que não sabe gravar', async () => {
@@ -499,6 +504,106 @@ describe('programa', () => {
       expect(await texto('/registar')).not.toContain('Atualiza a app no telemóvel');
     });
 
+    it('cria contas, usa-as logo, passa dinheiro, muda-lhes o nome e apaga-as', async () => {
+      await gravar('/nova-conta', { nome: ' Clube ', valor: '20' });
+      expect((await pedir('/nova-conta', { nome: 'clube', valor: '' })).status).toBe(400);
+      let lista = await texto('/contas');
+      expect(lista).toContain('41,00 €');
+      expect(lista).toContain('à espera');
+      const clube = enderecos(lista, 'conta').find((l) => !/id=\d+$/.test(l))!;
+      const id = clube.split('id=')[1]!;
+
+      // A conta ainda só existe aqui, mas já se pode escolher.
+      await gravar('/registar?tipo=gasto', { valor: '20', conta: id });
+      const avisa = async (valor: string) => (await (await pedir('/registar?tipo=gasto', { valor, conta: id, calcular: '1' })).text()).replaceAll('\u00a0', ' ');
+      expect(await avisa('20')).toContain('Clube fica com −20,00 €, à custa das outras contas.');
+      const calculo = await pedir('/passar', { de: '1', para: id, valor: '11', calcular: '1' });
+      expect((await calculo.text()).replaceAll('\u00a0', ' ')).toContain('Meu fica com 30,00 € e Clube com 11,00 €.');
+      await gravar('/passar', { de: '1', para: id, valor: '11' });
+      expect((await pedir('/passar', { de: id, para: id, valor: '1' })).status).toBe(400);
+      expect((await pedir('/passar', { de: id, para: '1', valor: '12' })).status).toBe(400);
+      await gravar(clube, { antes: 'Clube', nome: 'Desbravadores' });
+      expect(await texto(clube)).toContain('Ainda não está a zero');
+      expect((await pedir(clube, { apagar: '1' })).status).toBe(400);
+      await gravar('/passar', { de: id, para: '1', valor: '11' });
+      await gravar(clube, { apagar: '1' });
+      expect((await pedir(clube)).status).toBe(404);
+      lista = await texto('/contas');
+      expect(enderecos(lista, 'conta')).toEqual(['/conta?id=1']);
+
+      const telemovelBd = await abrirEmMemoria(await exemplo());
+      await criarConta(telemovelBd, 'Férias', 500, Date.now() - 1000);
+      for (const p of await sincronizar(d)) expect(await gravarRemoto(telemovelBd, p, Date.now())).not.toBeNull();
+      expect((await lerContas(telemovelBd)).map((c) => [c.nome, c.saldo])).toEqual([['Meu', 3600], ['Férias', 500]]);
+    });
+
+    it('um registo de uma conta já apagada continua a ser dela', async () => {
+      await gravar('/nova-conta', { nome: 'Clube', valor: '20' });
+      const clube = enderecos(await texto('/contas'), 'conta').find((l) => !/id=\d+$/.test(l))!;
+      const id = clube.split('id=')[1]!;
+      await gravar('/registar?tipo=gasto', { valor: '20', conta: id, descricao: 'tendas' });
+      await gravar(clube, { apagar: '1' });
+      const gasto = enderecos(await texto('/historico'), 'registo')[0]!;
+      const pagina = await texto(gasto);
+      expect(pagina).toMatch(/<option value="[^"]+" selected>Clube/);
+      const visto = campo(pagina, 'visto').replaceAll('&#34;', '"');
+      await gravar(gasto, { visto, dia: campo(pagina, 'dia'), valor: '20', descricao: 'tendas novas', conta: id });
+      expect(await texto('/historico')).toContain('tendas novas · Clube');
+    });
+
+    it('a ficha de cada pessoa e a imagem para lhe enviar', async () => {
+      await gravar('/registar?tipo=divida', { valor: '4', pessoa: 'Avó & Avô', sentido: 'eu_devo', descricao: 'Pão' });
+      const pessoas = await texto('/pessoas');
+      expect(pessoas).toContain('Avó &#38; Avô');
+      const ficha = await texto(`/pessoa?nome=${encodeURIComponent('avo & avo')}`);
+      expect(ficha).toContain('↑ Eu devo');
+      expect(ficha).toContain('Pão');
+      expect(ficha).toContain('à espera');
+      expect(await texto(`/registar?tipo=divida&pessoa=${encodeURIComponent('Avó & Avô')}`)).toContain('value="Avó &#38; Avô"');
+      const imagem = await texto(`/imagem?pessoa=${encodeURIComponent('Avó & Avô')}`);
+      expect(imagem).toContain('Devo a Avó &#38; Avô 4,00 €');
+      const divida = enderecos(await texto('/dividas'), 'divida').find((l) => /id=\d+$/.test(l))!;
+      const daDivida = await texto(divida.replace('/divida?id=', '/imagem?divida='));
+      expect(daDivida).toContain('&#60;b&#62;Zé&#60;/b&#62; deve-me 10,00 €');
+      expect(daDivida).toContain('Pagamento −2,50 €');
+      expect((await pedir('/pessoa?nome=Ninguém')).status).toBe(303);
+    });
+
+    it('esconde os valores em todas as páginas, e só os volta a mostrar com a palavra-passe', async () => {
+      await gravar('/registar?tipo=gasto', { valor: '20' });
+      const divida = enderecos(await texto('/dividas'), 'divida')[0]!;
+      const registo = enderecos(await texto('/historico'), 'registo')[0]!;
+      const paginas = [
+        '/inicio', '/carteira', '/contas', '/conta?id=1', '/dividas', divida, `${divida}&fazer=parte`, '/pessoas', '/pessoa?nome=<b>Zé</b>', '/historico',
+        registo, '/recontar', '/registar?tipo=gasto', '/passar', '/csv/historico', divida.replace('/divida?id=', '/imagem?divida='),
+      ];
+      const valores = /\d,\d\d(?!\d)\s?€|value="\d+"|\d+ notas|class="num">\d/;
+      expect((await Promise.all(paginas.map(texto))).filter((p) => valores.test(p)).length).toBeGreaterThan(10);
+      const r = await pedir('/esconder', { voltar: '/dividas' });
+      expect(r.headers.get('location')).toBe('/dividas');
+      for (const p of paginas) {
+        const pagina = await texto(p);
+        // O valor de uma lista de contas é o número dela.
+        expect(pagina.replace(/<option value="\d+"/g, ''), p).not.toMatch(valores);
+        expect(pagina, p).toContain('Mostrar os valores');
+      }
+      expect(await (await pedir('/registar?tipo=gasto', { valor: '15', calcular: '1' })).text()).not.toContain('sai_2000');
+      expect(await (await pedir('/registar?tipo=gasto', { valor: '900' })).text()).toMatch(/role="alert">[^<]*••••/);
+      expect((await pedir('/recontar', { tem_2000: '1' })).status).toBe(200);
+      await gravar('/registar?tipo=recebimento', { valor: '5' });
+      expect(await sincronizar(d)).toHaveLength(2);
+
+      // Fica escondido mesmo que se feche o programa.
+      programa.fechar();
+      programa = await arrancar(pasta);
+      await entrar();
+      expect(await texto('/inicio')).toContain('••••');
+      expect((await pedir('/mostrar', { senha: 'outra qualquer', voltar: '/' })).status).toBe(400);
+      expect(await texto('/inicio')).toContain('••••');
+      expect((await pedir('/mostrar', { senha: SENHA, voltar: '//mau.pt' })).headers.get('location')).toBe('/');
+      expect(await texto('/inicio')).toContain('46,00 €');
+    });
+
     it('uma cópia antiga é só para ver', async () => {
       await new Promise((r) => setTimeout(r, 1100));
       await telemovel(d, 'enviar', await exemplo());
@@ -507,6 +612,9 @@ describe('programa', () => {
       expect(await texto(`/carteira?${antiga}`)).toContain('61,00 €');
       expect(await texto(`/carteira?${antiga}`)).not.toContain('Recontar');
       expect(await texto(`/historico?${antiga}`)).not.toContain('/registo?');
+      expect(await texto(`/inicio?${antiga}`)).not.toContain('/registar?');
+      expect(await texto(`/contas?${antiga}`)).not.toContain('Nova conta');
+      expect(await texto(`/pessoa?nome=<b>Zé</b>&${antiga}`)).not.toContain('Enviar imagem');
       const [divida] = enderecos(await texto(`/dividas?${antiga}`), 'divida');
       expect(divida).toContain('copia=');
       expect(await texto(divida!.replace('&#38;', '&'))).not.toContain('O que aconteceu?');
@@ -543,7 +651,7 @@ it('os dados lidos em memória são os do telemóvel', async () => {
 
 it('as contas aparecem na carteira, no histórico e no CSV', async () => {
   const semContas = await abrirEmMemoria(await exemplo());
-  expect((await paginaCarteira(semContas, '')).texto).not.toContain('Contas');
+  expect((await paginaInicio(semContas, '', false)).texto).not.toContain('Contas');
   semContas.fechar();
 
   const bd = await abrirEmMemoria(
@@ -554,7 +662,7 @@ it('as contas aparecem na carteira, no histórico e no CSV', async () => {
     }),
   );
   const simples = (t: string) => t.replaceAll('\u00a0', ' ');
-  const carteira = simples((await paginaCarteira(bd, '')).texto);
+  const carteira = simples((await paginaInicio(bd, '', false)).texto);
   expect(carteira).toContain('Contas');
   expect(carteira).toContain('<strong class="erro">−10,00 €</strong>');
   expect(carteira).toContain('50,00 €');

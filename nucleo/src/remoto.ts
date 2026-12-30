@@ -4,9 +4,9 @@ import type { Sentido } from './dividas';
 import type { Troca } from './troca';
 
 /** Sobe quando há pedidos que uma app mais antiga não sabe gravar. */
-export const VERSAO_REMOTO = 2;
+export const VERSAO_REMOTO = 3;
 
-/** Uma ação: o número dela na app ou, se foi feita no computador, o id do pedido que a criou. */
+/** Uma ação ou uma conta: o número dela na app ou, se foi feita no computador, o id do pedido que a criou. */
 export type Ref = number | string;
 
 /** O que o dinheiro fez à carteira. */
@@ -17,7 +17,7 @@ interface Carteira<Conta> {
 }
 
 /** Null se o dinheiro não passou pela carteira. */
-type TalvezCarteira = Carteira<number | null>;
+type TalvezCarteira = Carteira<Ref | null>;
 
 interface NaDivida {
   /** A ação que criou a dívida. */
@@ -46,15 +46,15 @@ export interface EdicaoRemota {
   juros?: Centimos;
   dataLimite?: string | null;
   troca?: Troca | null;
-  conta?: number;
-  para?: number;
+  conta?: Ref;
+  para?: Ref;
   contagem?: Quantidades;
   excessoComoDivida?: boolean;
 }
 
 /** O que se pode pedir à app a partir do computador. */
 export type Pedida =
-  | ({ tipo: 'gasto' | 'recebimento'; valor: Centimos; descricao: string } & Carteira<number>)
+  | ({ tipo: 'gasto' | 'recebimento'; valor: Centimos; descricao: string } & Carteira<Ref>)
   | ({
       tipo: 'divida';
       sentido: Sentido;
@@ -67,7 +67,13 @@ export type Pedida =
     } & TalvezCarteira)
   | ({ tipo: 'pagamento' } & NaDivida & TalvezCarteira)
   | ({ tipo: 'extra'; juros: Centimos } & NaDivida & TalvezCarteira)
-  | { tipo: 'recontagem'; contadas: Quantidades; conta: number; total: Centimos }
+  | { tipo: 'recontagem'; contadas: Quantidades; conta: Ref; total: Centimos }
+  | { tipo: 'transferencia'; de: Ref; para: Ref; nomeDe: string; nomePara: string; valor: Centimos; descricao: string }
+  /** `valor` sai da conta inicial. */
+  | { tipo: 'conta'; nome: string; valor: Centimos }
+  /** `antes` é o nome que tinha quando se fez o pedido. */
+  | { tipo: 'nome_conta'; conta: Ref; antes: string; nome: string }
+  | { tipo: 'apagar_conta'; conta: Ref; nome: string }
   | ({ tipo: 'alterar'; edicao: EdicaoRemota } & NoRegisto)
   | ({ tipo: 'apagar'; levaConsigo: number } & NoRegisto);
 
@@ -101,6 +107,14 @@ export function descreverRemoto(r: Pedida): string {
       return `Mais ${formatarEuros(r.valor + r.juros)} na dívida de ${r.pessoa}`;
     case 'recontagem':
       return `Recontei ${formatarEuros(r.total)}`;
+    case 'transferencia':
+      return `Passei ${formatarEuros(r.valor)} de ${r.nomeDe} para ${r.nomePara}`;
+    case 'conta':
+      return `Criei a conta ${r.nome}${r.valor ? `, com ${formatarEuros(r.valor)}` : ''}`;
+    case 'nome_conta':
+      return `A conta ${r.antes} passou a chamar-se ${r.nome}`;
+    case 'apagar_conta':
+      return `Apaguei a conta ${r.nome}`;
     case 'alterar':
       return `Alterar "${r.titulo}"`;
     case 'apagar':

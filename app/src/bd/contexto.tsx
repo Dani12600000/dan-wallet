@@ -1,10 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
-import { desfazer, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from 'nucleo';
+import { desfazer, esconder, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from 'nucleo';
 import { Aviso } from '../componentes/Aviso';
 import { mensagemDeErro } from '../erros';
-import { Escondidos, esconder } from '../escondidos';
+import { Escondidos } from '../escondidos';
 import { confirmarIdentidade } from '../identidade';
 import { abrirBd, type BdDaApp } from './ligacao';
 

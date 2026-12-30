@@ -1,4 +1,4 @@
-import { acaoDaRef, gravarRemoto, type Ref, type RegistoRemoto } from 'nucleo';
+import { acaoDaRef, contaDaRef, gravarRemoto, type Ref, type RegistoRemoto } from 'nucleo';
 import { abrirEmMemoria, type BdMemoria } from './bdMemoria';
 import type { NaFila } from './emparelhamento';
 
@@ -34,25 +34,33 @@ export class Vista {
 
   /** O que as páginas precisam para ligar cada registo ao seu pedido. */
   async marcas(fila: readonly NaFila[]): Promise<Marcas> {
-    const pedidos = await this.bd.ler<{ id: string; acao: number }>(
-      'SELECT id, acao_id AS acao FROM recebido WHERE acao_id IS NOT NULL',
+    const pedidos = await this.bd.ler<{ id: string; acao: number | null; conta: number | null }>(
+      'SELECT id, acao_id AS acao, conta_id AS conta FROM recebido',
     );
     const refs = new Map(pedidos.map((p) => [p.acao, p.id]));
+    const contas = new Map(pedidos.map((p) => [p.conta, p.id]));
     const aEspera = new Set<number>();
+    const contasAEspera = new Set<number>();
     for (const { registo, resultado } of fila) {
       if (resultado) continue;
       const acao = await acaoDaRef(this.bd, 'acao' in registo ? registo.acao : registo.id);
       if (acao !== null) aEspera.add(acao);
+      if (registo.tipo !== 'conta' && registo.tipo !== 'nome_conta') continue;
+      const conta = await contaDaRef(this.bd, registo.tipo === 'conta' ? registo.id : registo.conta);
+      if (conta) contasAEspera.add(conta.id);
     }
-    return { ref: (acao) => refs.get(acao) ?? acao, aEspera };
+    return { ref: (acao) => refs.get(acao) ?? acao, conta: (id) => contas.get(id) ?? id, aEspera, contasAEspera };
   }
 }
 
 export interface Marcas {
   /** Como se escreve uma ação num endereço ou num pedido. */
   ref(acaoId: number): Ref;
+  /** O mesmo para uma conta. */
+  conta(contaId: number): Ref;
   /** As ações com pedidos que o telemóvel ainda não gravou. */
   aEspera: ReadonlySet<number>;
+  contasAEspera: ReadonlySet<number>;
 }
 
 /** Contrário de escrever uma `Ref` num endereço. */

@@ -178,7 +178,7 @@ describe('contas', () => {
     await transferir(bd, { de: contaId, para: CONTA_INICIAL, valor: 400 }, 3);
     await apagarConta(bd, contaId);
     await expect(mudarNomeDaConta(bd, CONTA_INICIAL, 'clube')).rejects.toThrow('Já tiveste');
-    expect(await criarConta(bd, 'clube', 100, 4)).toEqual({ contaId });
+    expect(await criarConta(bd, 'clube', 100, 4)).toMatchObject({ contaId });
     expect(await saldos()).toEqual({ Meu: 900, clube: 100 });
   });
 

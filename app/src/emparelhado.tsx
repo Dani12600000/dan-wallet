@@ -1,11 +1,11 @@
 import { createContext, use, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
-import { descreverRemoto, gravarRemoto, type Bd, type Destino, type Resultado } from 'nucleo';
+import { descreverRemoto, esconder, gravarRemoto, type Bd, type Destino, type Resultado } from 'nucleo';
 import { useBd } from './bd/contexto';
 import { Aberta } from './componentes/Bloqueio';
 import { emparelhar, enviarCopia, esquecerComputador, lerEmparelhado, sincronizar } from './computador';
 import { mensagemDeErro } from './erros';
-import { Escondidos, esconder } from './escondidos';
+import { Escondidos } from './escondidos';
 
 const INTERVALO = 3_000;
 /** Com o computador desligado não vale a pena insistir tanto. */

@@ -10,7 +10,7 @@ export * from './remoto';
 export * from './bd/bd';
 export * from './bd/migracoes';
 export * from './bd/carteira';
-export { CONTA_INICIAL, apagarConta, criarConta, lerContas, lerUltimaConta, mudarNomeDaConta, transferir } from './bd/contas';
+export { CONTA_INICIAL, apagarConta, criarConta, lerContas, lerUltimaConta, mudarNomeDaConta, proporPassagem, transferir } from './bd/contas';
 export type { Conta, Transferencia } from './bd/contas';
 export { gravarBloqueio, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from './bd/definicoes';
 export * from './bd/dividas';
@@ -24,5 +24,6 @@ export {
   type Edicao,
 } from './bd/historico';
 export * from './bd/remoto';
+export * from './bd/imagem';
 export * from './bd/desfazer';
 export * from './bd/copia';
