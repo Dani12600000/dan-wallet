@@ -109,7 +109,7 @@ describe('editar', () => {
     const gasto = await mover('sai', 2000, 20);
     const troca = { sai: { 2000: 1 }, entra: {} };
     const antes = await retrato();
-    await expect(editarRegisto(bd, gasto, { data: 5, descricao: '', valor: 2000, troca }, AGORA)).rejects.toThrow('Só tens 0,00');
+    await expect(editarRegisto(bd, gasto, { data: 5, descricao: '', valor: 2000, troca }, AGORA)).rejects.toThrow(/^Com a data de .*: Só tens 0,00/);
     await expect(editarRegisto(bd, gasto, { data: AGORA + 1, descricao: '', valor: 2000, troca }, AGORA)).rejects.toThrow('futuro');
     expect(await retrato()).toBe(antes);
   });

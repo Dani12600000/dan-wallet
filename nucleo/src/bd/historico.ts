@@ -138,7 +138,12 @@ export async function editarRegisto(bd: Bd, id: number, edicao: Edicao, agora: n
     if (edicao.troca) {
       await refazerAcertos(bd);
       const antes = await lerCarteiraAntes(bd, edicao.data, id);
-      await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, edicao.troca, antes);
+      try {
+        await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, edicao.troca, antes);
+      } catch (e) {
+        if (edicao.data === item.data || !(e instanceof Error)) throw e;
+        throw new Error(`Com a data de ${formatarDataHora(edicao.data)}: ${e.message}`);
+      }
     }
     await conferir(bd);
   });
