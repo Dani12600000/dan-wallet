@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 import {
@@ -29,8 +29,7 @@ async function lerEcra(bd: Bd) {
 }
 
 export default function Carteira() {
-  const { recontar } = useLocalSearchParams<{ recontar?: string }>();
-  const [aRecontar, setARecontar] = useState(recontar === '1');
+  const [aRecontar, setARecontar] = useState(false);
   const { dados, erro, recarregar } = useDados(lerEcra);
 
   if (erro) return <Aviso titulo="Não consegui ler a carteira" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;

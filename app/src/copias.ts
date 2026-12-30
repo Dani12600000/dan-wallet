@@ -1,8 +1,8 @@
 import { getDocumentAsync } from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
-import { shareAsync } from 'expo-sharing';
 import { carimbo, prepararCopia, resumirDados, substituirDados, type ResumoDados } from 'nucleo';
 import { abrirCopia, type BdDaApp } from './bd/ligacao';
+import { partilhar } from './partilhar';
 
 /** As cópias feitas antes de cada reposição ficam aqui, dentro da app. */
 const pastaAnteriores = () => new Directory(Paths.document, 'antes-de-repor');
@@ -21,15 +21,7 @@ export async function partilharCopia(bd: BdDaApp): Promise<void> {
   const pasta = new Directory(Paths.cache, 'partilhar');
   if (pasta.exists) pasta.delete();
   const ficheiro = await escrever(pasta, await bd.exportar());
-  try {
-    await shareAsync(ficheiro.uri, { mimeType: 'application/octet-stream', dialogTitle: 'Guardar cópia' });
-  } catch (e) {
-    // Se o Android fechar o menu à força, a biblioteca fica à espera dele até a app reiniciar.
-    if (String(e).includes('Another share request')) {
-      throw new Error('O menu de partilha do Android ficou preso. Fecha a app por completo, volta a abri-la e tenta outra vez.');
-    }
-    throw e;
-  }
+  await partilhar(ficheiro.uri, 'application/octet-stream', 'Guardar cópia');
 }
 
 export interface CopiaLida {

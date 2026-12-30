@@ -1,13 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { formatarEuros, lerDivida, lerRegistos, registarPagamento, type Bd } from 'nucleo';
-import { useBd, useDados, useGravar } from '../../bd/contexto';
+import { direcaoAoPagar, formatarEuros, lerDivida, lerRegistos, registarPagamento, type Bd, type Troca } from 'nucleo';
+import { useBd, useDados, useGravar, useMexeCarteira } from '../../bd/contexto';
 import { Aviso } from '../../componentes/Aviso';
 import { Botao } from '../../componentes/Botao';
 import { Ecra } from '../../componentes/Ecra';
+import { EcraNotas } from '../../componentes/EcraNotas';
 import { Prazo } from '../../componentes/LinhaDivida';
 import { LinhaRegisto } from '../../componentes/LinhaRegisto';
+import { Opcao } from '../../componentes/Opcao';
 import { EtiquetaSentido } from '../../componentes/Sentido';
 import { Texto } from '../../componentes/Texto';
 
@@ -16,6 +18,8 @@ export default function EcraDivida() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { bd, avisarGravada } = useBd();
   const { aGravar, gravar } = useGravar();
+  const { mexe, mudar: mudarMexe } = useMexeCarteira();
+  const [aEscolher, setAEscolher] = useState(false);
   const { dados, erro, recarregar } = useDados(
     useCallback(async (b: Bd) => ({ divida: await lerDivida(b, id), registos: await lerRegistos(b, id) }), [id]),
   );
@@ -29,11 +33,25 @@ export default function EcraDivida() {
   const paga = divida.falta === 0;
   const pagou = divida.sentido === 'devem_me' ? 'Pagou' : 'Paguei';
   const escrever = (tipo: 'extra' | 'pagamento') => router.push({ pathname: '/valor', params: { id, tipo } });
-  const pagarTudo = () =>
+  const pagarTudo = (troca?: Troca) =>
     gravar(async () => {
-      const { acaoId } = await registarPagamento(bd, id, divida.falta, {}, Date.now());
+      const { acaoId } = await registarPagamento(bd, id, divida.falta, { troca }, Date.now());
+      setAEscolher(false);
       avisarGravada(`Pago: ${formatarEuros(divida.falta)}`, acaoId);
     });
+
+  if (aEscolher && !paga) {
+    return (
+      <EcraNotas
+        direcao={direcaoAoPagar(divida.sentido)}
+        valor={divida.falta}
+        nota={`${divida.pessoa} · ${pagou.toLowerCase()} tudo`}
+        aGravar={aGravar}
+        aoGravar={pagarTudo}
+        aoRecuar={() => setAEscolher(false)}
+      />
+    );
+  }
 
   return (
     <Ecra
@@ -48,11 +66,12 @@ export default function EcraDivida() {
       }
       rodape={
         <>
+          {!paga && <Opcao texto="Mexeu na minha carteira" ligada={mexe} aoMudar={mudarMexe} />}
           {!paga && (
             <Botao
               texto={`${pagou} tudo (${formatarEuros(divida.falta)})`}
               desativado={aGravar}
-              aoTocar={pagarTudo}
+              aoTocar={() => (mexe ? setAEscolher(true) : pagarTudo())}
             />
           )}
           <View style={estilos.lado}>
@@ -74,6 +93,11 @@ export default function EcraDivida() {
         {divida.descricao && <Texto>{divida.descricao}</Texto>}
         {!paga && <Prazo dataLimite={divida.dataLimite} />}
       </View>
+      <Botao
+        texto="Enviar imagem"
+        secundario
+        aoTocar={() => router.push({ pathname: '/imagem', params: { divida: id } })}
+      />
       {registos.map((r) => (
         <LinhaRegisto key={r.id} registo={r} />
       ))}

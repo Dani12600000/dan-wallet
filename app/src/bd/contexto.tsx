@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
-import { desfazer } from 'nucleo';
+import { desfazer, gravarMexeCarteira, lerMexeCarteira } from 'nucleo';
 import { Aviso } from '../componentes/Aviso';
 import { mensagemDeErro } from '../erros';
 import { abrirBd, type BdDaApp } from './ligacao';
@@ -106,7 +106,7 @@ export function useDados<T>(ler: (bd: BdDaApp) => Promise<T>) {
 }
 
 /** Corre uma gravação de cada vez, para um toque a dobrar não gravar duas vezes. */
-export function useGravar() {
+export function useGravar(tituloDoErro = 'Não gravei') {
   const ocupado = useRef(false);
   const [aGravar, setAGravar] = useState(false);
 
@@ -117,11 +117,24 @@ export function useGravar() {
     try {
       await tarefa();
     } catch (e) {
-      Alert.alert('Não gravei', mensagemDeErro(e));
+      Alert.alert(tituloDoErro, mensagemDeErro(e));
     } finally {
       ocupado.current = false;
       setAGravar(false);
     }
-  }, []);
+  }, [tituloDoErro]);
   return { aGravar, gravar };
+}
+
+/** A opção "Mexeu na minha carteira". Fica como estava da última vez. */
+export function useMexeCarteira() {
+  const { bd } = useBd();
+  const { dados: mexe = false, recarregar } = useDados(lerMexeCarteira);
+  const { gravar } = useGravar();
+  const mudar = (nova: boolean) =>
+    gravar(async () => {
+      await gravarMexeCarteira(bd, nova);
+      await recarregar();
+    });
+  return { mexe, mudar };
 }

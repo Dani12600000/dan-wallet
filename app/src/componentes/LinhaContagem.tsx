@@ -7,16 +7,19 @@ import { Texto } from './Texto';
 interface Props {
   denominacao: Denominacao;
   quantidade: number;
+  /** Quantas há na carteira, quando são para entregar. */
+  maximo?: number;
   aoMudar: (quantidade: number) => void;
 }
 
 /** Uma nota ou moeda, com − e + e a quantidade, que também se pode escrever. */
-export function LinhaContagem({ denominacao, quantidade, aoMudar }: Props) {
+export function LinhaContagem({ denominacao, quantidade, maximo, aoMudar }: Props) {
   const cores = useCores();
   const nome = nomeDenominacao(denominacao);
+  const limite = maximo ?? QUANTIDADE_MAXIMA;
 
   const passo = (sinal: '−' | '+', nova: number) => {
-    const desativado = nova < 0 || nova > QUANTIDADE_MAXIMA;
+    const desativado = nova < 0 || nova > limite;
     return (
       <Pressable
         accessibilityRole="button"
@@ -36,19 +39,20 @@ export function LinhaContagem({ denominacao, quantidade, aoMudar }: Props) {
   };
 
   return (
-    <View style={estilos.linha}>
+    // Sem o collapsable, a linha mudar de sítio voltava a selecionar o número a meio de o escrever.
+    <View collapsable={false} style={estilos.linha}>
       <FormaDinheiro denominacao={denominacao} />
       <View style={estilos.nome}>
         <Texto forte>{nome}</Texto>
         <Texto tamanho="pequeno" suave>
-          {formatarEuros(denominacao * quantidade)}
+          {maximo === undefined ? formatarEuros(denominacao * quantidade) : `tens ${maximo}`}
         </Texto>
       </View>
       {passo('−', quantidade - 1)}
       <TextInput
         accessibilityLabel={`Quantidade de ${nome}`}
         value={String(quantidade)}
-        onChangeText={(texto) => aoMudar(Number(texto.replace(/\D/g, '').replace(/^0+/, '').slice(0, 4)))}
+        onChangeText={(texto) => aoMudar(Math.min(limite, Number(texto.replace(/\D/g, '').replace(/^0+/, '').slice(0, 4))))}
         keyboardType="number-pad"
         selectTextOnFocus
         maxFontSizeMultiplier={1.2}

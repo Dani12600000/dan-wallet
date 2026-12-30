@@ -43,6 +43,11 @@ export default function EcraPessoa() {
           {formatarEuros(Math.abs(final))}
         </Texto>
       </View>
+      <Botao
+        texto="Enviar imagem"
+        secundario
+        aoTocar={() => router.push({ pathname: '/imagem', params: { pessoa: id } })}
+      />
       {abertas.length > 0 && <Texto forte>Por pagar</Texto>}
       {abertas.map((d) => (
         <LinhaDivida key={d.id} divida={d} titulo="descricao" />

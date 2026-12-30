@@ -1,6 +1,6 @@
 import { useColorScheme } from 'react-native';
 
-const claro = {
+export const claro = {
   fundo: '#F4F5F2',
   cartao: '#FFFFFF',
   contorno: '#D5D9D3',

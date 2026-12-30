@@ -1,12 +1,26 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { chaveDoNome, criarDivida, diaDe, formatarEuros, lerDia, lerPessoas, limparNome, type Sentido } from 'nucleo';
-import { useBd, useDados, useGravar } from '../bd/contexto';
+import {
+  calcularJuros,
+  chaveDoNome,
+  criarDivida,
+  diaDe,
+  direcaoAoEmprestar,
+  formatarEuros,
+  lerDia,
+  lerPessoas,
+  limparNome,
+  type Sentido,
+  type Troca,
+} from 'nucleo';
+import { useBd, useDados, useGravar, useMexeCarteira } from '../bd/contexto';
 import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
 import { CampoValor, valorDe } from '../componentes/CampoValor';
 import { Ecra } from '../componentes/Ecra';
+import { EcraNotas } from '../componentes/EcraNotas';
+import { Opcao } from '../componentes/Opcao';
 import { SENTIDOS } from '../componentes/Sentido';
 import { Texto } from '../componentes/Texto';
 import { useCores } from '../tema';
@@ -31,8 +45,14 @@ export default function NovaDivida() {
   const [maisOpcoes, setMaisOpcoes] = useState(false);
   const [descricao, setDescricao] = useState('');
   const [limite, setLimite] = useState('');
+  const [comJuros, setComJuros] = useState(false);
+  const { mexe, mudar: mudarMexe } = useMexeCarteira();
+  /** Preenchido enquanto se escolhem as notas e moedas. */
+  const [aEscolher, setAEscolher] = useState<Sentido | null>(null);
 
   const centimos = valorDe(valor);
+  const juros = comJuros && centimos !== null ? calcularJuros(centimos) : 0;
+  const fica = (centimos ?? 0) + juros;
   const nome = limparNome(pessoa);
   const dataLimite = limite ? lerDia(limite, diaDe(Date.now())) : null;
   const limiteInvalido = limite !== '' && !dataLimite;
@@ -42,16 +62,16 @@ export default function NovaDivida() {
   const escolhida = pessoas.some((p) => chaveDoNome(p.nome) === chave);
   const sugestoes = pessoas.filter((p) => escolhida || chaveDoNome(p.nome).includes(chave)).slice(0, SUGESTOES);
 
-  const gravarComo = (sentido: Sentido) =>
+  const gravarComo = (sentido: Sentido, troca?: Troca) =>
     gravar(async () => {
       if (!centimos) return;
       const { acaoId } = await criarDivida(
         bd,
-        { pessoa: nome, sentido, valor: centimos, descricao, dataLimite: dataLimite ?? undefined },
+        { pessoa: nome, sentido, valor: centimos, descricao, dataLimite: dataLimite ?? undefined, juros, troca },
         Date.now(),
       );
       avisarGravada(
-        sentido === 'devem_me' ? `${nome} deve-te ${formatarEuros(centimos)}` : `Deves ${formatarEuros(centimos)} a ${nome}`,
+        sentido === 'devem_me' ? `${nome} deve-te ${formatarEuros(fica)}` : `Deves ${formatarEuros(fica)} a ${nome}`,
         acaoId,
       );
       router.back();
@@ -62,9 +82,22 @@ export default function NovaDivida() {
       texto={`${SENTIDOS[sentido].seta} ${SENTIDOS[sentido].pessoa}`}
       estilo={{ flex: 1 }}
       desativado={!pronta || aGravar}
-      aoTocar={() => gravarComo(sentido)}
+      aoTocar={() => (mexe ? setAEscolher(sentido) : gravarComo(sentido))}
     />
   );
+
+  if (aEscolher && centimos !== null) {
+    return (
+      <EcraNotas
+        direcao={direcaoAoEmprestar(aEscolher)}
+        valor={centimos}
+        nota={`${nome} · dívida de ${formatarEuros(fica)}`}
+        aGravar={aGravar}
+        aoGravar={(troca) => gravarComo(aEscolher, troca)}
+        aoRecuar={() => setAEscolher(null)}
+      />
+    );
+  }
 
   return (
     <Ecra
@@ -72,8 +105,13 @@ export default function NovaDivida() {
       canto={<Botao texto="Cancelar" secundario aoTocar={() => router.back()} estilo={{ minHeight: 48 }} />}
       rodape={
         <>
+          <View style={estilos.opcoes}>
+            <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />
+            <Opcao texto="Mexeu na carteira" ligada={mexe} aoMudar={mudarMexe} />
+          </View>
           <Texto tamanho="pequeno" suave style={{ textAlign: 'center' }}>
-            {pronta ? `Gravar ${formatarEuros(centimos)} · ${nome}` : 'Escreve o valor e a pessoa'}
+            {juros > 0 && `${formatarEuros(fica - juros)} + ${formatarEuros(juros)} de juros. `}
+            {pronta ? `Gravar ${formatarEuros(fica)} · ${nome}` : 'Escreve o valor e a pessoa'}
           </Texto>
           <View style={estilos.lado}>
             {botao('devem_me')}
@@ -140,6 +178,7 @@ function Sugestao({ nome, escolhida, aoTocar }: { nome: string; escolhida: boole
 
 const estilos = StyleSheet.create({
   lado: { flexDirection: 'row', gap: 12 },
+  opcoes: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginVertical: -4 },
   sugestoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   sugestao: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24 },
 });

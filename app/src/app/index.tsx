@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { formatarEuros, lerCarteira, lerTotaisDividas, resumir, type Bd, type Sentido } from 'nucleo';
+import { formatarEuros, lerCarteira, lerTotaisDividas, resumir, type Bd, type Direcao, type Sentido } from 'nucleo';
 import { nome } from '../../nome.json';
 import { useDados } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
@@ -25,6 +25,7 @@ export default function Inicio() {
 
   const { total, notas, moedas, dividas } = dados;
   const verCarteira = () => router.push('/carteira');
+  const verMovimento = (direcao: Direcao) => router.push({ pathname: '/movimento', params: { direcao } });
   const verDividas = (sentido: Sentido) => router.push({ pathname: '/dividas', params: { ver: sentido } });
   return (
     <Ecra
@@ -32,13 +33,9 @@ export default function Inicio() {
       canto={<Botao texto="Definições" secundario aoTocar={() => router.push('/definicoes')} estilo={{ minHeight: 48 }} />}
       rodape={
         <View style={estilos.lado}>
-          <Botao
-            texto="Recontar"
-            secundario
-            estilo={estilos.metade}
-            aoTocar={() => router.push({ pathname: '/carteira', params: { recontar: '1' } })}
-          />
-          <Botao texto="Dívida" estilo={estilos.metade} aoTocar={() => router.push('/nova-divida')} />
+          <Botao texto="Gastei" estilo={estilos.terco} aoTocar={() => verMovimento('sai')} />
+          <Botao texto="Recebi" estilo={estilos.terco} aoTocar={() => verMovimento('entra')} />
+          <Botao texto="Dívida" estilo={estilos.terco} aoTocar={() => router.push('/nova-divida')} />
         </View>
       }
     >
@@ -97,6 +94,6 @@ function Cartao({ valor, aoTocar, children }: { valor: number; aoTocar: () => vo
 const estilos = StyleSheet.create({
   total: { paddingVertical: 20 },
   lado: { flexDirection: 'row', gap: 12 },
-  metade: { flex: 1 },
+  terco: { flex: 1, paddingHorizontal: 8 },
   cartao: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, gap: 4 },
 });
