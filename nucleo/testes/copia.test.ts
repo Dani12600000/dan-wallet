@@ -49,7 +49,7 @@ async function encher(bd: Bd) {
   await gravarMostrar500(bd, true);
   await gravarRecontagem(bd, { 50000: 1, 2000: 2, 1: 7 }, 10);
   const { dividaId } = await criarDivida(bd, { pessoa: 'João "Zé" Ñ', sentido: 'devem_me', valor: 700, descricao: "d'água", dataLimite: '2027-01-01' }, 20);
-  await acrescentarExtra(bd, dividaId, 500, 'mais o almoço 🍝', 30);
+  await acrescentarExtra(bd, dividaId, 500, { motivo: 'mais o almoço 🍝' }, 30);
   await registarPagamento(bd, dividaId, 2000, { excessoComoDivida: true }, 40);
   await gravarRecontagem(bd, { 50000: 1, 2000: 1 }, 50);
   // Deixa um número já usado e apagado, que não se deve repetir.

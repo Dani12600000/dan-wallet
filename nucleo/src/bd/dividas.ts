@@ -7,7 +7,9 @@ import {
   type Sentido,
   type TipoRegisto,
 } from '../dividas';
+import type { Direcao, Troca } from '../troca';
 import type { Bd } from './bd';
+import { mexerNaCarteira } from './carteira';
 
 export interface Divida {
   id: number;
@@ -27,6 +29,8 @@ export interface RegistoDivida {
   dividaId: number;
   tipo: TipoRegisto;
   valor: Centimos;
+  /** 1 se for o juro de um valor inicial ou extra. */
+  juros: 0 | 1;
   motivo: string | null;
   data: number;
 }
@@ -45,6 +49,10 @@ export interface NovaDivida {
   valor: Centimos;
   descricao?: string;
   dataLimite?: string;
+  /** Soma-se à dívida, mas não sai da carteira. */
+  juros?: Centimos;
+  /** As notas e moedas, se o dinheiro passou pela carteira. */
+  troca?: Troca;
 }
 
 /** O que fica gravado por uma ação, para se poder desfazer logo a seguir. */
@@ -73,6 +81,15 @@ const DIVIDAS = `
   JOIN divida_registo r ON r.divida_id = d.id
   JOIN acao a ON a.id = r.acao_id`;
 
+/** Se me ficam a dever, o dinheiro sai da minha carteira. */
+export function direcaoAoEmprestar(sentido: Sentido): Direcao {
+  return sentido === 'devem_me' ? 'sai' : 'entra';
+}
+
+export function direcaoAoPagar(sentido: Sentido): Direcao {
+  return sentido === 'devem_me' ? 'entra' : 'sai';
+}
+
 export function lerDividas(bd: Bd): Promise<Divida[]> {
   return bd.ler<Divida>(`${DIVIDAS} GROUP BY d.id ORDER BY ultimaData DESC, d.id DESC`);
 }
@@ -83,7 +100,7 @@ export async function lerDivida(bd: Bd, id: number): Promise<Divida | null> {
 }
 
 const REGISTOS = `
-  SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, a.descricao AS motivo, a.data
+  SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data
   FROM divida_registo r JOIN acao a ON a.id = r.acao_id`;
 
 /** Do mais recente para o mais antigo. */
@@ -115,7 +132,7 @@ export async function lerPessoa(bd: Bd, id: number): Promise<FichaPessoa | null>
   if (!pessoa) return null;
   const dividas = await bd.ler<Divida>(`${DIVIDAS} WHERE p.id = ? GROUP BY d.id ORDER BY ultimaData DESC, d.id DESC`, [id]);
   const registos = await bd.ler<RegistoDivida & { sentido: Sentido }>(
-    `SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, a.descricao AS motivo, a.data, d.sentido
+    `SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data, d.sentido
      FROM divida_registo r JOIN acao a ON a.id = r.acao_id JOIN divida d ON d.id = r.divida_id
      WHERE d.pessoa_id = ? ORDER BY a.data DESC, r.id DESC`,
     [id],
@@ -146,6 +163,8 @@ export async function criarDivida(bd: Bd, nova: NovaDivida, agora: number): Prom
       [pessoaId, nova.sentido, nova.descricao?.trim() || null, nova.dataLimite ?? null],
     );
     await inserirRegisto(bd, dividaId, acaoId, 'inicial', nova.valor);
+    if (nova.juros) await inserirJuros(bd, dividaId, acaoId, nova.juros);
+    if (nova.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(nova.sentido), nova.valor, nova.troca);
     return { acaoId, dividaId };
   });
 }
@@ -155,14 +174,16 @@ export async function acrescentarExtra(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  motivo: string,
+  opcoes: { motivo?: string; juros?: Centimos; troca?: Troca },
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
   return bd.transacao(async () => {
-    await exigirDivida(bd, dividaId);
-    const acaoId = await inserirAcao(bd, 'divida_extra', motivo, agora);
+    const { sentido } = await exigirDivida(bd, dividaId);
+    const acaoId = await inserirAcao(bd, 'divida_extra', opcoes.motivo ?? null, agora);
     await inserirRegisto(bd, dividaId, acaoId, 'extra', valor);
+    if (opcoes.juros) await inserirJuros(bd, dividaId, acaoId, opcoes.juros);
+    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(sentido), valor, opcoes.troca);
     return { acaoId, dividaId };
   });
 }
@@ -175,7 +196,7 @@ export async function registarPagamento(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  opcoes: { motivo?: string; excessoComoDivida?: boolean },
+  opcoes: { motivo?: string; excessoComoDivida?: boolean; troca?: Troca },
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
@@ -196,8 +217,19 @@ export async function registarPagamento(
       ]);
       await inserirRegisto(bd, contraria, acaoId, 'inicial', excesso);
     }
+    // O dinheiro que passou de mãos é o pagamento todo, com o excesso.
+    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, opcoes.troca);
     return { acaoId, dividaId };
   });
+}
+
+async function inserirJuros(bd: Bd, dividaId: number, acaoId: number, juros: Centimos): Promise<void> {
+  exigirValor(juros);
+  await bd.correr("INSERT INTO divida_registo (divida_id, acao_id, tipo, valor, juros) VALUES (?, ?, 'extra', ?, 1)", [
+    dividaId,
+    acaoId,
+    juros,
+  ]);
 }
 
 function exigirValor(valor: Centimos): void {

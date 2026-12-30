@@ -69,7 +69,7 @@ describe('criar', () => {
 describe('extras e pagamentos', () => {
   it('O João deve-me 10 €, extra de 5 €, paga 8 €: faltam 7 €', async () => {
     const { dividaId } = await criar(1000);
-    await acrescentarExtra(bd, dividaId, 500, 'mais o almoço', 2);
+    await acrescentarExtra(bd, dividaId, 500, { motivo: 'mais o almoço' }, 2);
     await registarPagamento(bd, dividaId, 800, {}, 3);
     expect((await lerDivida(bd, dividaId))!.falta).toBe(700);
     expect(await lerRegistos(bd, dividaId)).toMatchObject([
@@ -108,7 +108,7 @@ describe('extras e pagamentos', () => {
     const { dividaId } = await criar(500);
     await registarPagamento(bd, dividaId, 500, {}, 2);
     await expect(registarPagamento(bd, dividaId, 100, {}, 3)).rejects.toThrow('já está paga');
-    await acrescentarExtra(bd, dividaId, 200, '', 4);
+    await acrescentarExtra(bd, dividaId, 200, {}, 4);
     expect((await lerDivida(bd, dividaId))!.falta).toBe(200);
   });
 

@@ -1,5 +1,7 @@
 export * from './dinheiro';
 export * from './carteira';
+export * from './troca';
+export * from './juros';
 export * from './dividas';
 export * from './datas';
 export * from './bd/bd';

@@ -1,5 +1,6 @@
 import { diferenca, saoValidas, type Quantidades } from '../carteira';
-import { DENOMINACOES, NOTA_500, type Denominacao } from '../dinheiro';
+import { DENOMINACOES, NOTA_500, type Centimos, type Denominacao } from '../dinheiro';
+import { problemaDaTroca, type Direcao, type Troca } from '../troca';
 import type { Bd } from './bd';
 
 /** A carteira atual é sempre a soma de todos os movimentos. */
@@ -34,22 +35,76 @@ export async function gravarRecontagem(
         d,
         contadas[d] ?? 0,
       ]);
-      const mudou = acerto[d];
-      if (mudou !== undefined) {
-        await bd.correr('INSERT INTO acao_linha (acao_id, denominacao, diferenca) VALUES (?, ?, ?)', [
-          acaoId,
-          d,
-          mudou,
-        ]);
-      }
     }
+    await inserirLinhas(bd, acaoId, acerto);
     return { acaoId, acerto };
   });
 }
 
+/** Um gasto (`sai`) ou um recebimento (`entra`) que não tem a ver com dívidas. */
+export async function gravarMovimento(
+  bd: Bd,
+  direcao: Direcao,
+  movimento: { valor: Centimos; descricao?: string; troca: Troca },
+  agora: number,
+): Promise<{ acaoId: number }> {
+  return bd.transacao(async () => {
+    const acaoId = await bd.correr('INSERT INTO acao (tipo, descricao, data, criada_em) VALUES (?, ?, ?, ?)', [
+      direcao === 'sai' ? 'gasto' : 'recebimento',
+      movimento.descricao?.trim() || null,
+      agora,
+      agora,
+    ]);
+    await mexerNaCarteira(bd, acaoId, direcao, movimento.valor, movimento.troca);
+    return { acaoId };
+  });
+}
+
+/** Chama-se dentro da transação da ação: se a troca não bater certo, nada fica gravado. */
+export async function mexerNaCarteira(
+  bd: Bd,
+  acaoId: number,
+  direcao: Direcao,
+  valor: Centimos,
+  troca: Troca,
+): Promise<void> {
+  if (!Number.isSafeInteger(valor) || valor <= 0) throw new Error('O valor tem de ser maior do que zero.');
+  const problema = problemaDaTroca(direcao, valor, troca, await lerCarteira(bd));
+  if (problema) throw new Error(problema);
+  await inserirLinhas(bd, acaoId, diferenca(troca.sai, troca.entra));
+}
+
+async function inserirLinhas(bd: Bd, acaoId: number, mudancas: Quantidades): Promise<void> {
+  for (const d of DENOMINACOES) {
+    const mudou = mudancas[d];
+    if (!mudou) continue;
+    await bd.correr('INSERT INTO acao_linha (acao_id, denominacao, diferenca) VALUES (?, ?, ?)', [acaoId, d, mudou]);
+  }
+}
+
+/** A última escolha de "Mexeu na minha carteira", para não a repetir em cada dívida. */
+export async function lerMexeCarteira(bd: Bd): Promise<boolean> {
+  return (await lerDefinicao(bd, 'mexe_carteira')) === '1';
+}
+
+export async function gravarMexeCarteira(bd: Bd, mexe: boolean): Promise<void> {
+  await bd.transacao(() => gravarDefinicao(bd, 'mexe_carteira', mexe ? '1' : '0'));
+}
+
+async function lerDefinicao(bd: Bd, chave: string): Promise<string | undefined> {
+  const [linha] = await bd.ler<{ valor: string }>('SELECT valor FROM definicao WHERE chave = ?', [chave]);
+  return linha?.valor;
+}
+
+async function gravarDefinicao(bd: Bd, chave: string, valor: string): Promise<void> {
+  await bd.correr(
+    'INSERT INTO definicao (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor',
+    [chave, valor],
+  );
+}
+
 export async function lerMostrar500(bd: Bd): Promise<boolean> {
-  const [linha] = await bd.ler<{ valor: string }>("SELECT valor FROM definicao WHERE chave = 'mostrar_500'");
-  return linha?.valor === '1';
+  return (await lerDefinicao(bd, 'mostrar_500')) === '1';
 }
 
 /** Não deixa esconder a nota de 500 € enquanto houver alguma, para o total não parecer errado. */
@@ -58,9 +113,6 @@ export async function gravarMostrar500(bd: Bd, mostrar: boolean): Promise<void> 
     if (!mostrar && (await lerCarteira(bd))[NOTA_500]) {
       throw new Error('Ainda tens notas de 500 € na carteira. Só as podes esconder quando não tiveres nenhuma.');
     }
-    await bd.correr(
-      "INSERT INTO definicao (chave, valor) VALUES ('mostrar_500', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor",
-      [mostrar ? '1' : '0'],
-    );
+    await gravarDefinicao(bd, 'mostrar_500', mostrar ? '1' : '0');
   });
 }

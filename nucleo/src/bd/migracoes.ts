@@ -70,6 +70,10 @@ export const MIGRACOES: readonly string[] = [
     valor TEXT NOT NULL
   ) STRICT, WITHOUT ROWID;
   `,
+  // Os juros são um registo 'extra' marcado, para se ver sempre quanto foi emprestado.
+  `
+  ALTER TABLE divida_registo ADD COLUMN juros INTEGER NOT NULL DEFAULT 0 CHECK (juros IN (0, 1));
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {
