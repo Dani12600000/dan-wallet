@@ -147,11 +147,11 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
 
     const copias = cofre.listar();
     const nome = url.searchParams.get('copia') ?? copias[0];
-    if (!nome) return ir(resposta, '/ligar');
+    if (!nome || !copias.includes(nome)) return ir(resposta, '/ligar');
     const antiga = nome === copias[0] ? undefined : nome;
     const sufixo = antiga ? `?copia=${encodeURIComponent(antiga)}` : '';
     const mostrar = (titulo: string, atual: Parameters<typeof moldura>[2], conteudo: Parameters<typeof moldura>[1]) =>
-      enviar(resposta, 200, moldura(titulo, conteudo, atual, antiga));
+      enviar(resposta, 200, moldura(titulo, conteudo, atual, antiga, dataDaCopia(nome)));
 
     switch (url.pathname) {
       case '/':

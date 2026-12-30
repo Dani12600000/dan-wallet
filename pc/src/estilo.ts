@@ -17,6 +17,7 @@ header { background: var(--cartao); border-bottom: 1px solid var(--contorno); }
 header > div, main { max-width: 960px; margin: 0 auto; padding: 0 24px; }
 header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
 header strong { font-size: 18px; padding: 14px 0; }
+header small { margin-left: auto; }
 nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav a { padding: 14px 12px; color: var(--suave); text-decoration: none; border-bottom: 3px solid transparent; }
 nav a:hover { color: var(--texto); }
@@ -44,6 +45,8 @@ th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--contorno); vert
 .num { text-align: right; padding-right: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 th.num + th, td.num + td { padding-left: 24px; }
 .rolar { overflow-x: auto; }
+.rolar table { min-width: 620px; }
+.junto { white-space: nowrap; }
 details { border-bottom: 1px solid var(--contorno); }
 summary { display: flex; gap: 12px; justify-content: space-between; padding: 10px 0; cursor: pointer; }
 summary::before { content: "›"; color: var(--suave); width: 10px; }
@@ -58,7 +61,7 @@ input, select { display: block; background: var(--cartao); color: var(--texto); 
 .entrada { max-width: 420px; }
 .entrada input { width: 100%; }
 .entrada label { margin: 16px 0; }
-button, .botao { display: inline-block; border: 0; background: var(--botao); color: var(--texto); font-weight: 600; cursor: pointer; text-decoration: none; }
+button, .botao { display: inline-flex; align-items: center; border: 0; background: var(--botao); color: var(--texto); font-weight: 600; cursor: pointer; text-decoration: none; }
 button.principal { background: var(--principal); color: var(--sobre); }
 :focus-visible { outline: 3px solid var(--principal); outline-offset: 2px; }
 `;

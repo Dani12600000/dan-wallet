@@ -4,6 +4,7 @@ App Android de uso pessoal para o dinheiro físico na carteira e as dívidas com
 
 - `nucleo/`: regras do dinheiro e base de dados, em TypeScript puro, com testes.
 - `app/`: a app, em Expo. O nome visível está em `app/nome.json`.
+- `pc/`: o programa do computador, que recebe os dados da app e os mostra numa página.
 - `scripts/`: gerar e instalar o APK.
 - `IDEIAS.md`: sugestões por fazer.
 
@@ -20,6 +21,15 @@ powershell -ExecutionPolicy Bypass -File scripts/apk.ps1
 Os dois últimos geram `apk/carteira.apk` (a app a sério) e `apk/carteira-testes.apk` (app separada, com dados próprios). Com `-Instalar`, instalam no telemóvel ligado por cabo. Precisam do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
 
 Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
+
+## No computador
+
+Abre `Abrir no computador.cmd` com dois cliques (ou `npm run computador`). A página abre no browser e pede a palavra-passe das cópias; a janela preta tem de ficar aberta. Na app, em Definições, "Enviar para o computador" lê o QR da página.
+
+- **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave que só passa pelo QR e muda sempre que o programa é aberto. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
+- **As cópias** ficam em `Documentos\Carteira`, uma por envio, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados.
+- O formato dos pedidos está em `nucleo/src/ligacao.ts` e o dos ficheiros em `pc/src/cofre.ts`.
+- Para experimentar sem mexer nas cópias a sério, define `CARTEIRA_PASTA` com outra pasta.
 
 ## Chave de assinatura
 

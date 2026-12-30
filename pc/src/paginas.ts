@@ -53,8 +53,8 @@ const TIPOS: Record<FiltroTipo, string> = {
   recontagem: 'Recontagens',
 };
 
-/** `copia` só vem quando não se está a ver a mais recente. */
-export function moldura(titulo: string, corpo: Html, atual?: Separador, copia?: string): string {
+/** `copia` só vem quando não se está a ver a mais recente; `dados` é a data do que se está a ver. */
+export function moldura(titulo: string, corpo: Html, atual?: Separador, copia?: string, dados?: number): string {
   const sufixo = copia ? `?copia=${encodeURIComponent(copia)}` : '';
   return html`<!doctype html>
     <html lang="pt-PT">
@@ -76,6 +76,7 @@ export function moldura(titulo: string, corpo: Html, atual?: Separador, copia?: 
                   html`<a href="/${id}${id === 'ligar' ? '' : sufixo}" ${id === atual && new Html('aria-current="page"')}>${texto}</a>`,
               )}
             </nav>
+            ${dados !== undefined && html`<small class="suave">Dados de ${formatarDataHora(dados)}</small>`}
           </div>
         </header>`}
         <main>
@@ -275,8 +276,8 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
             dia = diaDe(i.data);
             const nota = [i.divida?.descricao, i.descricao, !!i.divida?.juros && `juros ${formatarEuros(i.divida.juros)}`];
             return html`<tr>
-              <td>${novoDia && formatarData(i.data)}</td>
-              <td>${formatarHora(i.data)}</td>
+              <td class="junto">${novoDia && formatarData(i.data)}</td>
+              <td class="junto">${formatarHora(i.data)}</td>
               <td>${tituloDoItem(i)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></td>
               <td class="num">${i.divida && formatarEuros(valorDoItem(i))}</td>
               <td class="num">${i.carteira !== null && formatarDiferenca(i.carteira)}</td>
