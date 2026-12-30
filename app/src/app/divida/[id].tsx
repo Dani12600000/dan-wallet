@@ -33,9 +33,9 @@ export default function EcraDivida() {
   const paga = divida.falta === 0;
   const pagou = divida.sentido === 'devem_me' ? 'Pagou' : 'Paguei';
   const escrever = (tipo: 'extra' | 'pagamento') => router.push({ pathname: '/valor', params: { id, tipo } });
-  const pagarTudo = (troca?: Troca) =>
+  const pagarTudo = (troca?: Troca, conta?: number) =>
     gravar(async () => {
-      const { acaoId } = await registarPagamento(bd, id, divida.falta, { troca }, Date.now());
+      const { acaoId } = await registarPagamento(bd, id, divida.falta, { troca, conta }, Date.now());
       setAEscolher(false);
       avisarGravada(`Pago: ${formatarEuros(divida.falta)}`, acaoId);
     });

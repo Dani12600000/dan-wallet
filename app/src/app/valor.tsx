@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { use, useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import {
   acrescentarExtra,
@@ -21,6 +21,7 @@ import { Ecra } from '../componentes/Ecra';
 import { EcraNotas } from '../componentes/EcraNotas';
 import { Opcao } from '../componentes/Opcao';
 import { Texto } from '../componentes/Texto';
+import { Escondidos, esconder } from '../escondidos';
 
 /** Escrever um valor extra ou um pagamento parcial de uma dívida. */
 export default function Valor() {
@@ -36,6 +37,7 @@ export default function Valor() {
   const [motivo, setMotivo] = useState('');
   const [comJuros, setComJuros] = useState(false);
   const [aEscolher, setAEscolher] = useState(false);
+  const escondidos = use(Escondidos);
   if (!divida) return null;
 
   const valor = valorDe(texto);
@@ -43,12 +45,12 @@ export default function Valor() {
   const devemMe = divida.sentido === 'devem_me';
   const excesso = extra || valor === null ? 0 : dividirPagamento(divida.falta, valor).excesso;
 
-  const gravarTudo = (troca?: Troca) =>
+  const gravarTudo = (troca?: Troca, conta?: number) =>
     gravar(async () => {
       if (valor === null) return;
       const { acaoId } = extra
-        ? await acrescentarExtra(bd, id, valor, { motivo, juros, troca }, Date.now())
-        : await registarPagamento(bd, id, valor, { motivo, troca, excessoComoDivida: excesso > 0 }, Date.now());
+        ? await acrescentarExtra(bd, id, valor, { motivo, juros, troca, conta }, Date.now())
+        : await registarPagamento(bd, id, valor, { motivo, troca, conta, excessoComoDivida: excesso > 0 }, Date.now());
       avisarGravada(
         extra ? `Acrescentado: ${formatarEuros(valor + juros)}` : `Pagamento de ${formatarEuros(valor)} gravado`,
         acaoId,
@@ -63,9 +65,10 @@ export default function Valor() {
     const quem = devemMe
       ? `ficares a dever ${formatarEuros(excesso)} a ${divida.pessoa}`
       : `${divida.pessoa} ficar a dever-te ${formatarEuros(excesso)}`;
+    const aviso = `Só faltavam ${formatarEuros(divida.falta)}. Há ${formatarEuros(excesso)} a mais.\n\nQueres pagar esta dívida e ${quem}?`;
     Alert.alert(
       'Pagamento a mais',
-      `Só faltavam ${formatarEuros(divida.falta)}. Há ${formatarEuros(excesso)} a mais.\n\nQueres pagar esta dívida e ${quem}?`,
+      escondidos ? esconder(aviso) : aviso,
       [
         { text: 'Corrigir valor', style: 'cancel' },
         { text: 'Sim, registar', onPress: avancar },

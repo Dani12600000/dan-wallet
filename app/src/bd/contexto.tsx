@@ -1,9 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
-import { desfazer, gravarMexeCarteira, lerMexeCarteira } from 'nucleo';
+import { desfazer, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from 'nucleo';
 import { Aviso } from '../componentes/Aviso';
 import { mensagemDeErro } from '../erros';
+import { Escondidos, esconder } from '../escondidos';
+import { confirmarIdentidade } from '../identidade';
 import { abrirBd, type BdDaApp } from './ligacao';
 
 const TEMPO_PARA_DESFAZER = 10_000;
@@ -17,6 +19,8 @@ interface Dados {
   gravada: { texto: string; acaoId: number } | null;
   avisarGravada: (texto: string, acaoId: number) => void;
   desfazerGravada: () => Promise<void>;
+  /** Esconde os valores ou volta a mostrá-los. Diz se mudou. */
+  alternarValores: () => Promise<boolean>;
 }
 
 const Contexto = createContext<Dados | null>(null);
@@ -27,10 +31,17 @@ export function FornecedorBd({ children }: { children: ReactNode }) {
   const [erro, setErro] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [gravada, setGravada] = useState<Dados['gravada']>(null);
+  const [escondidos, setEscondidos] = useState(false);
 
   const abrir = useCallback(() => {
     setErro(null);
-    abrirBd().then(setBd, (e: unknown) => setErro(mensagemDeErro(e)));
+    const preparar = async () => {
+      const aberta = await abrirBd();
+      // Antes de mostrar a app, para os valores não aparecerem de relance.
+      setEscondidos(await lerEsconderValores(aberta));
+      setBd(aberta);
+    };
+    preparar().catch((e: unknown) => setErro(mensagemDeErro(e)));
   }, []);
   useEffect(abrir, [abrir]);
 
@@ -64,14 +75,30 @@ export function FornecedorBd({ children }: { children: ReactNode }) {
         }
         dadosMudaram();
       },
+      alternarValores: async () => {
+        try {
+          // Para mostrar, tem de ser o dono: senão, bastava apanhar a app aberta.
+          if (escondidos && (await lerBloqueio(bd)) && !(await confirmarIdentidade('Mostrar os valores'))) return false;
+          await gravarEsconderValores(bd, !escondidos);
+          setEscondidos(!escondidos);
+          return true;
+        } catch (e) {
+          Alert.alert('Não mudei', mensagemDeErro(e));
+          return false;
+        }
+      },
     };
-  }, [bd, versao, gravada]);
+  }, [bd, versao, gravada, escondidos]);
 
   if (erro) {
     return <Aviso titulo="Não consegui abrir os teus dados" texto={`${erro}\n\nNada foi apagado.`} acao="Tentar outra vez" aoTocar={abrir} />;
   }
   if (!dados) return null;
-  return <Contexto value={dados}>{children}</Contexto>;
+  return (
+    <Contexto value={dados}>
+      <Escondidos value={escondidos}>{children}</Escondidos>
+    </Contexto>
+  );
 }
 
 export function useBd(): Dados {
@@ -107,6 +134,7 @@ export function useDados<T>(ler: (bd: BdDaApp) => Promise<T>) {
 
 /** Corre uma gravação de cada vez, para um toque a dobrar não gravar duas vezes. */
 export function useGravar(tituloDoErro = 'Não gravei') {
+  const escondidos = use(Escondidos);
   const ocupado = useRef(false);
   const [aGravar, setAGravar] = useState(false);
 
@@ -117,12 +145,13 @@ export function useGravar(tituloDoErro = 'Não gravei') {
     try {
       await tarefa();
     } catch (e) {
-      Alert.alert(tituloDoErro, mensagemDeErro(e));
+      const mensagem = mensagemDeErro(e);
+      Alert.alert(tituloDoErro, escondidos ? esconder(mensagem) : mensagem);
     } finally {
       ocupado.current = false;
       setAGravar(false);
     }
-  }, [tituloDoErro]);
+  }, [tituloDoErro, escondidos]);
   return { aGravar, gravar };
 }
 

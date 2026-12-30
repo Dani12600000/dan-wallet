@@ -8,10 +8,11 @@ interface Props {
   texto: string;
   acao: string;
   aoTocar: () => void;
+  aoVoltar?: () => void;
 }
 
 /** Ecrã inteiro para quando não é possível continuar. */
-export function Aviso({ titulo, texto, acao, aoTocar }: Props) {
+export function Aviso({ titulo, texto, acao, aoTocar, aoVoltar }: Props) {
   const cores = useCores();
   return (
     <View style={[estilos.ecra, { backgroundColor: cores.fundo }]}>
@@ -20,6 +21,7 @@ export function Aviso({ titulo, texto, acao, aoTocar }: Props) {
       </Texto>
       <Texto>{texto}</Texto>
       <Botao texto={acao} aoTocar={aoTocar} />
+      {aoVoltar && <Botao texto="Voltar" secundario aoTocar={aoVoltar} />}
     </View>
   );
 }

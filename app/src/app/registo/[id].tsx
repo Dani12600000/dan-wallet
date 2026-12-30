@@ -28,10 +28,12 @@ import { Aviso } from '../../componentes/Aviso';
 import { Botao } from '../../componentes/Botao';
 import { Campo } from '../../componentes/Campo';
 import { CampoData } from '../../componentes/CampoData';
-import { CampoValor, valorDe } from '../../componentes/CampoValor';
+import { CampoValor, paraEscrever, valorDe } from '../../componentes/CampoValor';
 import { Ecra } from '../../componentes/Ecra';
+import { EscolherConta, useConta } from '../../componentes/EscolherConta';
 import { LinhaContagem } from '../../componentes/LinhaContagem';
 import { Opcao } from '../../componentes/Opcao';
+import { SoComValores } from '../../componentes/SoComValores';
 import { Texto } from '../../componentes/Texto';
 import { ListaTroca, resumoDaTroca, useTroca } from '../../componentes/Troca';
 
@@ -44,21 +46,24 @@ export default function Registo() {
   if (erro) return <Aviso titulo="Não consegui ler o registo" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
   if (dados === undefined) return null;
   if (!dados) return <Aviso titulo="Este registo já não existe" texto="Foi apagado." acao="Voltar" aoTocar={() => router.back()} />;
-  return <Formulario registo={dados} />;
+  return (
+    <SoComValores>
+      <Formulario registo={dados} />
+    </SoComValores>
+  );
 }
-
-/** 1250 → "12,50", para o campo do valor. */
-const paraEscrever = (valor: number) => formatarEuros(valor).replace(/[\s€]/g, '');
 
 function Formulario({ registo }: { registo: DetalheRegisto }) {
   const router = useRouter();
   const { bd, dadosMudaram } = useBd();
   const { aGravar, gravar } = useGravar();
   const { gravar: apagar } = useGravar('Não apaguei');
-  const { tipo, divida } = registo;
+  const { tipo, divida, transferencia } = registo;
   const recontagem = tipo === 'recontagem';
   const nova = tipo === 'divida_nova';
-  const valorGravado = divida ? divida.valor : Math.abs(registo.carteira ?? 0);
+  const valorGravado = divida?.valor ?? transferencia?.valor ?? Math.abs(registo.carteira ?? 0);
+  const { contas, conta, mudar: mudarConta } = useConta(registo.conta);
+  const { contas: destinos, conta: para, mudar: mudarPara } = useConta(transferencia?.para);
 
   const [texto, setTexto] = useState(paraEscrever(valorGravado));
   const [descricao, setDescricao] = useState((nova ? divida?.descricao : registo.descricao) ?? '');
@@ -82,10 +87,10 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
     carteira: registo.carteiraAntes,
     corrigida: registo.troca && { valor: valorGravado, troca: registo.troca },
   });
-  const usaNotas = mexe && !recontagem;
+  const usaNotas = mexe && !recontagem && !transferencia;
   const estado = useTroca(direcaoDoItem(registo), usaNotas ? valor : null, registada);
   const notasCertas = !usaNotas || (estado.pronta && estado.problema === null);
-  const pronta = dataCerta && !limiteInvalido && (recontagem || valor !== null) && notasCertas;
+  const pronta = dataCerta && !limiteInvalido && (recontagem || valor !== null) && notasCertas && (!transferencia || conta !== para);
 
   const gravarTudo = (excessoComoDivida: boolean) =>
     gravar(async () => {
@@ -102,6 +107,8 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
             dataLimite,
             troca: usaNotas ? estado.troca : null,
             contagem,
+            conta,
+            para,
             excessoComoDivida,
           },
           Date.now(),
@@ -122,7 +129,9 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
     const aviso =
       outros > 0
         ? `Apaga a dívida toda, com ${outros === 1 ? 'mais 1 registo' : `mais ${outros} registos`}, e o que mexeram na carteira.`
-        : 'O que mexeu na carteira ou na dívida deixa de contar.';
+        : transferencia
+          ? 'O dinheiro volta à conta de onde saiu.'
+          : 'O que mexeu na carteira ou na dívida deixa de contar.';
     Alert.alert('Apagar este registo?', `${tituloDoItem(registo)}: ${formatarEuros(valorDoItem(registo))}\n\n${aviso} Não dá para desfazer.`, [
       { text: 'Cancelar', style: 'cancel' },
       {
@@ -171,6 +180,16 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
         <Opcao texto={juros > 0 ? `Com juros: +${formatarEuros(juros)}` : 'Com juros'} ligada={comJuros} aoMudar={setComJuros} />
       )}
       {divida && <Opcao texto="Mexeu na minha carteira" ligada={mexe} aoMudar={setMexe} />}
+      {transferencia && (
+        <>
+          <EscolherConta nome="De" contas={contas} conta={conta} aoMudar={mudarConta} />
+          <EscolherConta nome="Para" contas={destinos} conta={para} aoMudar={mudarPara} />
+          {conta === para && <Texto suave>Escolhe duas contas diferentes.</Texto>}
+        </>
+      )}
+      {(usaNotas || (recontagem && !!registo.carteira)) && (
+        <EscolherConta nome={recontagem ? 'De que conta é a diferença' : 'Conta'} contas={contas} conta={conta} aoMudar={mudarConta} />
+      )}
       {usaNotas && <ListaTroca estado={estado} />}
       {recontagem && (
         <>

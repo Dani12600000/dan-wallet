@@ -1,13 +1,16 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import {
+  CONTA_INICIAL,
+  contaDoItem,
   diaDe,
   filtrarHistorico,
   formatarData,
   formatarDiferenca,
   formatarEuros,
   formatarHora,
+  lerContas,
   lerHistorico,
   lerPessoas,
   tituloDoItem,
@@ -21,6 +24,7 @@ import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
 import { Ecra } from '../componentes/Ecra';
+import { Etiqueta, FilaEtiquetas } from '../componentes/Etiqueta';
 import { Texto } from '../componentes/Texto';
 import { useCores } from '../tema';
 
@@ -30,11 +34,12 @@ const TIPOS: { id: FiltroTipo; nome: string }[] = [
   { id: 'recebimento', nome: 'Recebi' },
   { id: 'divida', nome: 'Dívidas' },
   { id: 'recontagem', nome: 'Recontagens' },
+  { id: 'transferencia', nome: 'Entre contas' },
 ];
 
 async function lerEcra(bd: Bd) {
-  const [itens, pessoas] = await Promise.all([lerHistorico(bd), lerPessoas(bd)]);
-  return { itens, pessoas };
+  const [itens, pessoas, contas] = await Promise.all([lerHistorico(bd), lerPessoas(bd), lerContas(bd)]);
+  return { itens, pessoas, contas };
 }
 
 function porDia(itens: ItemHistorico[]) {
@@ -54,9 +59,10 @@ export default function Historico() {
   const [texto, setTexto] = useState('');
   const [tipo, setTipo] = useState<FiltroTipo>('tudo');
   const [pessoaId, setPessoaId] = useState<number | null>(null);
+  const [contaId, setContaId] = useState(Number(useLocalSearchParams<{ conta?: string }>().conta) || null);
   const seccoes = useMemo(
-    () => porDia(filtrarHistorico(dados?.itens ?? [], { texto, tipo, pessoaId })),
-    [dados, texto, tipo, pessoaId],
+    () => porDia(filtrarHistorico(dados?.itens ?? [], { texto, tipo, pessoaId, contaId })),
+    [dados, texto, tipo, pessoaId, contaId],
   );
 
   if (erro) return <Aviso titulo="Não consegui ler o histórico" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
@@ -67,13 +73,25 @@ export default function Historico() {
       <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
         <Campo nome="Procurar" value={texto} onChangeText={setTexto} placeholder="café, Pai, 3,40…" autoCorrect={false} />
       </View>
-      <Fila>
-        {TIPOS.map((t) => (
+      <FilaEtiquetas>
+        {TIPOS.filter((t) => t.id !== 'transferencia' || dados.itens.some((i) => i.transferencia)).map((t) => (
           <Etiqueta key={t.id} nome={t.nome} escolhida={t.id === tipo} aoTocar={() => setTipo(t.id)} />
         ))}
-      </Fila>
+      </FilaEtiquetas>
+      {dados.contas.length > 1 && (
+        <FilaEtiquetas>
+          {dados.contas.map((c) => (
+            <Etiqueta
+              key={c.id}
+              nome={c.nome}
+              escolhida={c.id === contaId}
+              aoTocar={() => setContaId(c.id === contaId ? null : c.id)}
+            />
+          ))}
+        </FilaEtiquetas>
+      )}
       {dados.pessoas.length > 0 && (
-        <Fila>
+        <FilaEtiquetas>
           {dados.pessoas.map((p) => (
             <Etiqueta
               key={p.id}
@@ -82,7 +100,7 @@ export default function Historico() {
               aoTocar={() => setPessoaId(p.id === pessoaId ? null : p.id)}
             />
           ))}
-        </Fila>
+        </FilaEtiquetas>
       )}
       <SectionList
         sections={seccoes}
@@ -114,6 +132,7 @@ function Linha({ item }: { item: ItemHistorico }) {
     item.descricao,
     !!divida?.juros && `juros ${formatarEuros(divida.juros)}`,
     divida && carteira !== null && `carteira ${formatarDiferenca(carteira)}`,
+    item.conta.id !== CONTA_INICIAL && contaDoItem(item),
   ];
   return (
     <Pressable
@@ -127,43 +146,11 @@ function Linha({ item }: { item: ItemHistorico }) {
           {notas.filter(Boolean).join(' · ')}
         </Texto>
       </View>
-      <Texto forte>{divida ? formatarEuros(valorDoItem(item)) : formatarDiferenca(valorDoItem(item))}</Texto>
-    </Pressable>
-  );
-}
-
-function Fila({ children }: { children: ReactNode }) {
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={{ flexGrow: 0, flexShrink: 0 }}
-      contentContainerStyle={estilos.fila}
-    >
-      {children}
-    </ScrollView>
-  );
-}
-
-function Etiqueta({ nome, escolhida, aoTocar }: { nome: string; escolhida: boolean; aoTocar: () => void }) {
-  const cores = useCores();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: escolhida }}
-      onPress={aoTocar}
-      style={[estilos.etiqueta, { backgroundColor: escolhida ? cores.principal : cores.botao }]}
-    >
-      <Texto forte={escolhida} style={{ color: escolhida ? cores.sobrePrincipal : cores.texto }}>
-        {nome}
-      </Texto>
+      <Texto forte>{divida || item.transferencia ? formatarEuros(valorDoItem(item)) : formatarDiferenca(valorDoItem(item))}</Texto>
     </Pressable>
   );
 }
 
 const estilos = StyleSheet.create({
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6 },
-  fila: { gap: 8, paddingHorizontal: 20, paddingBottom: 8 },
-  etiqueta: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24 },
 });

@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 import {
+  CONTA_INICIAL,
   DENOMINACOES,
   NOTA_500,
   diferenca,
@@ -19,9 +20,11 @@ import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
+import { EscolherConta, useConta } from '../componentes/EscolherConta';
 import { FormaDinheiro } from '../componentes/FormaDinheiro';
 import { LinhaContagem } from '../componentes/LinhaContagem';
 import { Texto } from '../componentes/Texto';
+import { Escondidos } from '../escondidos';
 
 async function lerEcra(bd: Bd) {
   const [carteira, mostrar500] = await Promise.all([lerCarteira(bd), lerMostrar500(bd)]);
@@ -30,6 +33,8 @@ async function lerEcra(bd: Bd) {
 
 export default function Carteira() {
   const [aRecontar, setARecontar] = useState(false);
+  const { alternarValores } = useBd();
+  const escondidos = use(Escondidos);
   const { dados, erro, recarregar } = useDados(lerEcra);
 
   if (erro) return <Aviso titulo="Não consegui ler a carteira" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
@@ -49,13 +54,18 @@ export default function Carteira() {
       />
     );
   }
-  return <Ver carteira={dados.carteira} visiveis={visiveis} aoRecontar={() => setARecontar(true)} />;
+  // Contar mostra o que está registado.
+  const recontar = async () => {
+    if (!escondidos || (await alternarValores())) setARecontar(true);
+  };
+  return <Ver carteira={dados.carteira} visiveis={visiveis} aoRecontar={recontar} />;
 }
 
 type Denominacoes = readonly (typeof DENOMINACOES)[number][];
 
 function Ver({ carteira, visiveis, aoRecontar }: { carteira: Quantidades; visiveis: Denominacoes; aoRecontar: () => void }) {
   const router = useRouter();
+  const escondidos = use(Escondidos);
   return (
     <Ecra
       titulo={formatarEuros(total(carteira))}
@@ -68,17 +78,18 @@ function Ver({ carteira, visiveis, aoRecontar }: { carteira: Quantidades; visive
     >
       {visiveis.map((d) => {
         const quantidade = carteira[d] ?? 0;
+        const descricao = `${quantidade} de ${nomeDenominacao(d)}, ${formatarEuros(quantidade * d)}`;
         return (
           <View
             key={d}
             accessible
-            accessibilityLabel={`${quantidade} de ${nomeDenominacao(d)}, ${formatarEuros(quantidade * d)}`}
-            style={[estilos.linha, { opacity: quantidade ? 1 : 0.45 }]}
+            accessibilityLabel={escondidos ? nomeDenominacao(d) : descricao}
+            style={[estilos.linha, { opacity: quantidade || escondidos ? 1 : 0.45 }]}
           >
             <FormaDinheiro denominacao={d} />
             <Texto style={{ flex: 1 }}>{nomeDenominacao(d)}</Texto>
             <Texto tamanho="titulo" forte>
-              {quantidade}×
+              {escondidos ? '•' : quantidade}×
             </Texto>
             <Texto suave style={estilos.valor}>
               {formatarEuros(quantidade * d)}
@@ -102,6 +113,7 @@ function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
   const { aGravar, gravar } = useGravar();
   const [contadas, setContadas] = useState<Quantidades>(registada);
   const [aConfirmar, setAConfirmar] = useState(false);
+  const { contas, conta, mudar: mudarConta } = useConta({ id: CONTA_INICIAL, nome: '' });
 
   const acerto = diferenca(registada, contadas);
   const mudou = Object.keys(acerto).length > 0;
@@ -130,7 +142,7 @@ function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
 
   const gravarContagem = () =>
     gravar(async () => {
-      const { acaoId } = await gravarRecontagem(bd, contadas, Date.now());
+      const { acaoId } = await gravarRecontagem(bd, contadas, Date.now(), conta);
       avisarGravada('Recontagem gravada', acaoId);
       await aoGravar();
     });
@@ -149,6 +161,9 @@ function Recontar({ registada, visiveis, aoSair, aoGravar }: PropsRecontar) {
         <Conta nome="Estava registado" valor={formatarEuros(total(registada))} />
         <Conta nome="Contaste" valor={formatarEuros(total(contadas))} />
         <Conta nome="Diferença" valor={formatarDiferenca(acertoTotal)} forte />
+        {acertoTotal !== 0 && (
+          <EscolherConta nome="De que conta é a diferença?" contas={contas} conta={conta} aoMudar={mudarConta} muda={acertoTotal} />
+        )}
         {!mudou && <Texto suave>O que contaste é igual ao que estava registado.</Texto>}
         {DENOMINACOES.filter((d) => acerto[d]).map((d) => {
           const quantas = acerto[d]!;

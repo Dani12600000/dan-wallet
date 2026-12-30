@@ -1,5 +1,7 @@
+import { use } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { QUANTIDADE_MAXIMA, formatarEuros, nomeDenominacao, type Denominacao } from 'nucleo';
+import { Escondidos } from '../escondidos';
 import { useCores } from '../tema';
 import { FormaDinheiro } from './FormaDinheiro';
 import { Texto } from './Texto';
@@ -15,6 +17,7 @@ interface Props {
 /** Uma nota ou moeda, com − e + e a quantidade, que também se pode escrever. */
 export function LinhaContagem({ denominacao, quantidade, maximo, aoMudar }: Props) {
   const cores = useCores();
+  const escondidos = use(Escondidos);
   const nome = nomeDenominacao(denominacao);
   const limite = maximo ?? QUANTIDADE_MAXIMA;
 
@@ -45,7 +48,7 @@ export function LinhaContagem({ denominacao, quantidade, maximo, aoMudar }: Prop
       <View style={estilos.nome}>
         <Texto forte>{nome}</Texto>
         <Texto tamanho="pequeno" suave>
-          {maximo === undefined ? formatarEuros(denominacao * quantidade) : `tens ${maximo}`}
+          {maximo === undefined ? formatarEuros(denominacao * quantidade) : `tens ${escondidos ? '•' : maximo}`}
         </Texto>
       </View>
       {passo('−', quantidade - 1)}

@@ -1,9 +1,11 @@
 import {
   DENOMINACOES,
+  contaDoItem,
   formatarData,
   formatarDia,
   formatarHora,
   lerCarteira,
+  lerContas,
   lerDividas,
   lerHistorico,
   nomeDenominacao,
@@ -22,7 +24,8 @@ const TABELAS: Record<Tabela, (bd: Bd) => Promise<(string | number)[][]>> = {
       quantidades[d]!,
       euros(d * quantidades[d]!),
     ]);
-    return [['Nota ou moeda', 'Quantidade', 'Valor'], ...linhas];
+    const contas = (await lerContas(bd)).map((c) => [texto(c.nome), '', euros(c.saldo)]);
+    return [['Nota ou moeda', 'Quantidade', 'Valor'], ...linhas, ...(contas.length > 1 ? [[], ['Conta', '', 'Valor'], ...contas] : [])];
   },
   async dividas(bd) {
     const linhas = (await lerDividas(bd)).map((d) => [
@@ -45,8 +48,10 @@ const TABELAS: Record<Tabela, (bd: Bd) => Promise<(string | number)[][]>> = {
       i.divida ? euros(i.divida.valor) : '',
       i.divida ? euros(i.divida.juros) : '',
       i.carteira === null ? '' : euros(i.carteira),
+      texto(i.transferencia ? `${i.conta.nome} → ${i.transferencia.para.nome}` : contaDoItem(i)),
+      i.transferencia ? euros(i.transferencia.valor) : '',
     ]);
-    return [['Data', 'Hora', 'Registo', 'Pessoa', 'Descrição', 'Valor da dívida', 'Juros', 'Carteira'], ...linhas];
+    return [['Data', 'Hora', 'Registo', 'Pessoa', 'Descrição', 'Valor da dívida', 'Juros', 'Carteira', 'Conta', 'Entre contas'], ...linhas];
   },
 };
 

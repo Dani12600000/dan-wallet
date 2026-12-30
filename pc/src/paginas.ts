@@ -1,7 +1,9 @@
 import QRCode from 'qrcode';
 import {
+  CONTA_INICIAL,
   DENOMINACOES,
   chaveDoNome,
+  contaDoItem,
   diaDe,
   escreverQr,
   filtrarHistorico,
@@ -12,6 +14,7 @@ import {
   formatarEuros,
   formatarHora,
   lerCarteira,
+  lerContas,
   lerDividas,
   lerHistorico,
   lerPessoas,
@@ -51,6 +54,7 @@ const TIPOS: Record<FiltroTipo, string> = {
   recebimento: 'Recebi',
   divida: 'Dívidas',
   recontagem: 'Recontagens',
+  transferencia: 'Entre contas',
 };
 
 /** `copia` só vem quando não se está a ver a mais recente; `dados` é a data do que se está a ver. */
@@ -160,7 +164,7 @@ export async function paginaLigar(e: EstadoLigacao): Promise<string> {
 }
 
 export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
-  const [quantidades, totais] = await Promise.all([lerCarteira(bd), lerTotaisDividas(bd)]);
+  const [quantidades, contas, totais] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
   const { total, notas, moedas } = resumir(quantidades);
   return html`<h1>Na carteira</h1>
     <p class="total">${formatarEuros(total)}</p>
@@ -179,6 +183,15 @@ export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
         </table>
       </section>
       <section>
+        ${contas.length > 1 &&
+        html`<h2 style="margin-top:0">Contas</h2>
+          <table style="margin-bottom:28px">
+            <tbody>
+              ${contas.map(
+                (c) => html`<tr><td>${c.nome}</td><td class="num"><strong class="${c.saldo < 0 && 'erro'}">${formatarEuros(c.saldo)}</strong></td></tr>`,
+              )}
+            </tbody>
+          </table>`}
         <h2 style="margin-top:0">Dívidas</h2>
         <table>
           <tbody>
@@ -238,13 +251,14 @@ export function lerFiltro(p: URLSearchParams): Filtro {
     texto: p.get('texto') ?? '',
     tipo: tipo in TIPOS ? (tipo as FiltroTipo) : 'tudo',
     pessoaId: Number(p.get('pessoa')) || null,
+    contaId: Number(p.get('conta')) || null,
   };
 }
 
 export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, copia?: string): Promise<Html> {
-  const [todos, pessoas] = await Promise.all([lerHistorico(bd), lerPessoas(bd)]);
+  const [todos, pessoas, contas] = await Promise.all([lerHistorico(bd), lerPessoas(bd), lerContas(bd)]);
   const itens = filtrarHistorico(todos, filtro);
-  const filtrado = chaveDoNome(filtro.texto) !== '' || filtro.tipo !== 'tudo' || filtro.pessoaId !== null;
+  const filtrado = chaveDoNome(filtro.texto) !== '' || filtro.tipo !== 'tudo' || filtro.pessoaId !== null || !!filtro.contaId;
   let dia = '';
   return html`<h1>Histórico</h1>
     <form class="filtros" action="/historico">
@@ -263,6 +277,14 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
           ${pessoas.map((p) => html`<option value="${p.id}" ${p.id === filtro.pessoaId && 'selected'}>${p.nome}</option>`)}
         </select>
       </label>
+      ${contas.length > 1 &&
+      html`<label>
+        Conta
+        <select name="conta" data-enviar>
+          <option value="">Todas</option>
+          ${contas.map((c) => html`<option value="${c.id}" ${c.id === filtro.contaId && 'selected'}>${c.nome}</option>`)}
+        </select>
+      </label>`}
       <button>Procurar</button>
       ${filtrado && html`<a class="botao" href="/historico${sufixo}">Limpar</a>`}
     </form>
@@ -274,12 +296,12 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
           ${itens.map((i) => {
             const novoDia = diaDe(i.data) !== dia;
             dia = diaDe(i.data);
-            const nota = [i.divida?.descricao, i.descricao, !!i.divida?.juros && `juros ${formatarEuros(i.divida.juros)}`];
+            const nota = [i.divida?.descricao, i.descricao, !!i.divida?.juros && `juros ${formatarEuros(i.divida.juros)}`, i.conta.id !== CONTA_INICIAL && contaDoItem(i)];
             return html`<tr>
               <td class="junto">${novoDia && formatarData(i.data)}</td>
               <td class="junto">${formatarHora(i.data)}</td>
               <td>${tituloDoItem(i)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></td>
-              <td class="num">${i.divida && formatarEuros(valorDoItem(i))}</td>
+              <td class="num">${(i.divida || i.transferencia) && formatarEuros(valorDoItem(i))}</td>
               <td class="num">${i.carteira !== null && formatarDiferenca(i.carteira)}</td>
             </tr>`;
           })}

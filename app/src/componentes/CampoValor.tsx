@@ -1,9 +1,14 @@
-import { lerEuros } from 'nucleo';
+import { formatarEuros, lerEuros } from 'nucleo';
 import { Campo } from './Campo';
 
 /** O valor escrito, em cêntimos, ou null enquanto não for um valor acima de zero. */
 export function valorDe(texto: string): number | null {
   return lerEuros(texto) || null;
+}
+
+/** 1250 → "12,50", para preencher o campo com um valor que já existe. */
+export function paraEscrever(valor: number): string {
+  return formatarEuros(valor).replace(/[\s€]/g, '');
 }
 
 interface Props {

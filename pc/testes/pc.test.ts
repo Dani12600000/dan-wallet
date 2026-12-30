@@ -8,8 +8,10 @@ import {
   MIGRACOES,
   contextoDaResposta,
   contextoDoPedido,
+  criarConta,
   criarDivida,
   escreverQr,
+  gravarMovimento,
   gravarRecontagem,
   lerCarteira,
   lerQr,
@@ -23,6 +25,7 @@ import { cifrar, decifrar } from '../src/cifra';
 import { Cofre } from '../src/cofre';
 import { exportarCsv } from '../src/csv';
 import { html } from '../src/html';
+import { lerFiltro, paginaCarteira, paginaHistorico } from '../src/paginas';
 import { listarPlacas } from '../src/rede';
 import { arrancar, type Programa } from '../src/servidor';
 
@@ -267,4 +270,31 @@ describe('programa', () => {
 it('os dados lidos em memória são os do telemóvel', async () => {
   const bd = await abrirEmMemoria(await exemplo());
   expect(await lerCarteira(bd)).toEqual({ 2000: 3, 50: 2 });
+});
+
+it('as contas aparecem na carteira, no histórico e no CSV', async () => {
+  const semContas = await abrirEmMemoria(await exemplo());
+  expect((await paginaCarteira(semContas, '')).texto).not.toContain('Contas');
+  semContas.fechar();
+
+  const bd = await abrirEmMemoria(
+    await dadosDoTelemovel(async (b) => {
+      await gravarRecontagem(b, { 2000: 3 }, 1);
+      const { contaId } = await criarConta(b, '=Clube', 1000, 2);
+      await gravarMovimento(b, 'sai', { valor: 2000, conta: contaId, troca: { sai: { 2000: 1 }, entra: {} } }, 3);
+    }),
+  );
+  const simples = (t: string) => t.replaceAll('\u00a0', ' ');
+  const carteira = simples((await paginaCarteira(bd, '')).texto);
+  expect(carteira).toContain('Contas');
+  expect(carteira).toContain('<strong class="erro">−10,00 €</strong>');
+  expect(carteira).toContain('50,00 €');
+  const historico = async (p: string) => simples((await paginaHistorico(bd, lerFiltro(new URLSearchParams(p)), '')).texto);
+  expect(await historico('conta=2')).toContain('2 registos de 3');
+  expect(await historico('tipo=transferencia')).toContain('Passei de Meu para =Clube');
+  expect(await exportarCsv(bd, 'carteira')).toContain("Conta;;Valor\r\nMeu;;50,00\r\n'=Clube;;-10,00\r\n");
+  const csv = await exportarCsv(bd, 'historico');
+  expect(csv).toContain(';-20,00;\'=Clube;\r\n');
+  expect(csv).toContain(';Meu → =Clube;10,00\r\n');
+  bd.fechar();
 });

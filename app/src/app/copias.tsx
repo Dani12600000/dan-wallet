@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { formatarDataHora, formatarEuros, resumirDados, type ResumoDados } from 'nucleo';
 import { useBd, useDados } from '../bd/contexto';
@@ -11,6 +11,7 @@ import { Texto } from '../componentes/Texto';
 import { escolherCopia, lerCopia, partilharCopia, repor, ultimaAnterior, type CopiaLida } from '../copias';
 import { pedirCopia } from '../computador';
 import { mensagemDeErro } from '../erros';
+import { Escondidos } from '../escondidos';
 
 export default function Copias() {
   const router = useRouter();
@@ -124,10 +125,13 @@ export default function Copias() {
 }
 
 function Comparacao({ agora, copia }: { agora: ResumoDados; copia: ResumoDados }) {
+  const escondidos = use(Escondidos);
+  const quantas = (n: number) => (escondidos ? '•' : String(n));
   const linhas: [string, (r: ResumoDados) => string][] = [
     ['Na carteira', (r) => formatarEuros(r.carteira.total)],
-    ['Notas', (r) => String(r.carteira.notas.quantidade)],
-    ['Moedas', (r) => String(r.carteira.moedas.quantidade)],
+    ['Contas', (r) => r.contas.map((c) => `${c.nome} ${formatarEuros(c.saldo)}`).join(' · ')],
+    ['Notas', (r) => quantas(r.carteira.notas.quantidade)],
+    ['Moedas', (r) => quantas(r.carteira.moedas.quantidade)],
     ['Devem-me', (r) => formatarEuros(r.dividas.devem_me)],
     ['Eu devo', (r) => formatarEuros(r.dividas.eu_devo)],
     ['Ações gravadas', (r) => String(r.acoes)],

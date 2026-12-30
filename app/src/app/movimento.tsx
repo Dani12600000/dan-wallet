@@ -6,6 +6,7 @@ import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
 import { CampoValor, valorDe } from '../componentes/CampoValor';
 import { Ecra } from '../componentes/Ecra';
+import { EscolherConta, useConta } from '../componentes/EscolherConta';
 import { Texto } from '../componentes/Texto';
 import { ListaTroca, resumoDaTroca, useTroca } from '../componentes/Troca';
 
@@ -20,11 +21,12 @@ export default function Movimento() {
   const [descricao, setDescricao] = useState('');
   const valor = valorDe(texto);
   const estado = useTroca(direcao, valor);
+  const { contas, conta, mudar: mudarConta } = useConta();
 
   const gravarTudo = () =>
     gravar(async () => {
       if (!valor) return;
-      const { acaoId } = await gravarMovimento(bd, direcao, { valor, descricao, troca: estado.troca }, Date.now());
+      const { acaoId } = await gravarMovimento(bd, direcao, { valor, descricao, conta, troca: estado.troca }, Date.now());
       avisarGravada(`${gastei ? 'Gastaste' : 'Recebeste'} ${formatarEuros(valor)}`, acaoId);
       router.back();
     });
@@ -47,6 +49,7 @@ export default function Movimento() {
       }
     >
       <CampoValor texto={texto} aoMudar={setTexto} />
+      <EscolherConta contas={contas} conta={conta} aoMudar={mudarConta} muda={(gastei ? -1 : 1) * (valor ?? 0)} />
       <Campo
         nome="Descrição (opcional)"
         value={descricao}

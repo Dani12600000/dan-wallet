@@ -20,6 +20,7 @@ import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
 import { nomeDoRegisto } from '../componentes/LinhaRegisto';
+import { SoComValores } from '../componentes/SoComValores';
 import { Texto } from '../componentes/Texto';
 import { partilhar } from '../partilhar';
 import { claro } from '../tema';
@@ -78,6 +79,14 @@ async function daPessoa(bd: Bd, id: number): Promise<Conteudo | null> {
 
 /** Mostra a imagem tal como vai ser enviada. Recebe `divida` ou `pessoa`. */
 export default function Imagem() {
+  return (
+    <SoComValores>
+      <Conteudos />
+    </SoComValores>
+  );
+}
+
+function Conteudos() {
   const router = useRouter();
   const { divida, pessoa } = useLocalSearchParams<{ divida?: string; pessoa?: string }>();
   const cartao = useRef<ComponentRef<typeof View>>(null);

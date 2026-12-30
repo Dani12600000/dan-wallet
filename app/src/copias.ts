@@ -1,6 +1,6 @@
 import { getDocumentAsync } from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
-import { carimbo, prepararCopia, resumirDados, substituirDados, type ResumoDados } from 'nucleo';
+import { carimbo, gravarEsconderValores, lerEsconderValores, prepararCopia, resumirDados, substituirDados, type ResumoDados } from 'nucleo';
 import { abrirCopia, type BdDaApp } from './bd/ligacao';
 import { partilhar } from './partilhar';
 
@@ -65,6 +65,9 @@ export async function lerCopia(bytes: Uint8Array): Promise<CopiaLida> {
 /** Guarda primeiro o estado atual. Se isso falhar, não substitui nada. */
 export async function repor(bd: BdDaApp, { copia }: CopiaLida): Promise<void> {
   await escrever(pastaAnteriores(), await bd.exportar());
+  // A cópia traz as definições dela, mas não pode destapar os valores.
+  const escondidos = await lerEsconderValores(bd);
   await substituirDados(bd, copia);
+  await gravarEsconderValores(bd, escondidos);
   await copia.fechar();
 }

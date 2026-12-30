@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   calcularJuros,
   chaveDoNome,
@@ -21,10 +21,10 @@ import { CampoData } from '../componentes/CampoData';
 import { CampoValor, valorDe } from '../componentes/CampoValor';
 import { Ecra } from '../componentes/Ecra';
 import { EcraNotas } from '../componentes/EcraNotas';
+import { Etiqueta } from '../componentes/Etiqueta';
 import { Opcao } from '../componentes/Opcao';
 import { SENTIDOS } from '../componentes/Sentido';
 import { Texto } from '../componentes/Texto';
-import { useCores } from '../tema';
 
 const SUGESTOES = 6;
 
@@ -57,12 +57,12 @@ export default function NovaDivida() {
   const escolhida = pessoas.some((p) => chaveDoNome(p.nome) === chave);
   const sugestoes = pessoas.filter((p) => escolhida || chaveDoNome(p.nome).includes(chave)).slice(0, SUGESTOES);
 
-  const gravarComo = (sentido: Sentido, troca?: Troca) =>
+  const gravarComo = (sentido: Sentido, troca?: Troca, conta?: number) =>
     gravar(async () => {
       if (!centimos) return;
       const { acaoId } = await criarDivida(
         bd,
-        { pessoa: nome, sentido, valor: centimos, descricao, dataLimite: dataLimite ?? undefined, juros, troca },
+        { pessoa: nome, sentido, valor: centimos, descricao, dataLimite: dataLimite ?? undefined, juros, troca, conta },
         Date.now(),
       );
       avisarGravada(
@@ -88,7 +88,7 @@ export default function NovaDivida() {
         valor={centimos}
         nota={`${nome} · dívida de ${formatarEuros(fica)}`}
         aGravar={aGravar}
-        aoGravar={(troca) => gravarComo(aEscolher, troca)}
+        aoGravar={(troca, conta) => gravarComo(aEscolher, troca, conta)}
         aoRecuar={() => setAEscolher(null)}
       />
     );
@@ -119,7 +119,7 @@ export default function NovaDivida() {
       {sugestoes.length > 0 && (
         <View style={estilos.sugestoes}>
           {sugestoes.map((p) => (
-            <Sugestao key={p.id} nome={p.nome} escolhida={chaveDoNome(p.nome) === chave} aoTocar={() => setPessoa(p.nome)} />
+            <Etiqueta key={p.id} nome={p.nome} escolhida={chaveDoNome(p.nome) === chave} aoTocar={() => setPessoa(p.nome)} />
           ))}
         </View>
       )}
@@ -148,25 +148,8 @@ export default function NovaDivida() {
   );
 }
 
-function Sugestao({ nome, escolhida, aoTocar }: { nome: string; escolhida: boolean; aoTocar: () => void }) {
-  const cores = useCores();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: escolhida }}
-      onPress={aoTocar}
-      style={[estilos.sugestao, { backgroundColor: escolhida ? cores.principal : cores.botao }]}
-    >
-      <Texto forte={escolhida} style={{ color: escolhida ? cores.sobrePrincipal : cores.texto }}>
-        {nome}
-      </Texto>
-    </Pressable>
-  );
-}
-
 const estilos = StyleSheet.create({
   lado: { flexDirection: 'row', gap: 12 },
   opcoes: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginVertical: -4 },
   sugestoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sugestao: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24 },
 });
