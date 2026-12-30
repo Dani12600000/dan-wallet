@@ -24,10 +24,12 @@ Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
 
 ## No computador
 
-Abre `Abrir no computador.cmd` com dois cliques (ou `npm run computador`). A página abre no browser e pede a palavra-passe das cópias; a janela preta tem de ficar aberta. Na app, em Definições, "Enviar para o computador" lê o QR da página.
+Abre `Abrir no computador.cmd` com dois cliques (ou `npm run computador`). A página abre no browser e pede a palavra-passe das cópias; a janela preta tem de ficar aberta. Na app, Definições → Computador → Emparelhar lê o QR da página, uma única vez.
 
-- **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave que só passa pelo QR e muda sempre que o programa é aberto. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
-- **As cópias** ficam em `Documentos\Carteira`, uma por envio, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados.
+A partir daí ligam-se sozinhos na mesma rede, com a app aberta: o que se regista na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
+
+- **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
+- **As cópias** ficam em `Documentos\Carteira`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.
 - O formato dos pedidos está em `nucleo/src/ligacao.ts` e o dos ficheiros em `pc/src/cofre.ts`.
 - Para experimentar sem mexer nas cópias a sério, define `CARTEIRA_PASTA` com outra pasta.
 
