@@ -3,10 +3,12 @@
   "private": true,
   "workspaces": [
     "nucleo",
-    "app"
+    "app",
+    "pc"
   ],
   "scripts": {
-    "test": "npm test -w nucleo",
+    "computador": "npm start -w pc",
+    "test": "npm test --workspaces --if-present",
     "tipos": "npm run tipos --workspaces"
   },
   "overrides": {

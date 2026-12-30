@@ -48,6 +48,7 @@ export default function Definicoes() {
         ligado={dados.mostrar500}
         aoMudar={mudar500}
       />
+      <Botao texto="Enviar para o computador" secundario aoTocar={() => router.push('/enviar')} />
       <Botao texto="Cópias de segurança" secundario aoTocar={() => router.push('/copias')} />
     </Ecra>
   );

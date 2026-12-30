@@ -35,7 +35,7 @@ export async function escolherCopia(): Promise<CopiaLida | null> {
   if (escolha.canceled) return null;
   const temporario = new File(escolha.assets[0]!.uri);
   try {
-    return await lerCopia(temporario);
+    return await lerCopia(await temporario.bytes());
   } finally {
     temporario.delete();
   }
@@ -49,8 +49,8 @@ export function ultimaAnterior(): File | null {
   return ficheiros.sort((a, b) => a.name.localeCompare(b.name)).at(-1) ?? null;
 }
 
-export async function lerCopia(ficheiro: File): Promise<CopiaLida> {
-  const copia = await abrirCopia(await ficheiro.bytes()).catch(() => {
+export async function lerCopia(bytes: Uint8Array): Promise<CopiaLida> {
+  const copia = await abrirCopia(bytes).catch(() => {
     throw new Error('Este ficheiro não é uma cópia desta app, ou está danificado.');
   });
   try {

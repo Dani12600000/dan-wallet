@@ -6,8 +6,10 @@ import { useBd, useDados } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
+import { LeitorQr } from '../componentes/LeitorQr';
 import { Texto } from '../componentes/Texto';
 import { escolherCopia, lerCopia, partilharCopia, repor, ultimaAnterior, type CopiaLida } from '../copias';
+import { pedirCopia } from '../computador';
 import { mensagemDeErro } from '../erros';
 
 export default function Copias() {
@@ -16,6 +18,7 @@ export default function Copias() {
   const { dados: atual, erro, recarregar } = useDados(resumirDados);
   const [ocupado, setOcupado] = useState(false);
   const [escolhida, setEscolhida] = useState<CopiaLida | null>(null);
+  const [aLerQr, setALerQr] = useState(false);
   const anterior = ultimaAnterior();
 
   const fazer = async (titulo: string, tarefa: () => Promise<void>) => {
@@ -65,6 +68,20 @@ export default function Copias() {
     );
   }
 
+  if (aLerQr) {
+    return (
+      <LeitorQr
+        titulo="Repor do computador"
+        aFazer="A receber a cópia…"
+        aoLer={async (destino) => {
+          setEscolhida(await lerCopia(await pedirCopia(destino)));
+          setALerQr(false);
+        }}
+        aoVoltar={() => setALerQr(false)}
+      />
+    );
+  }
+
   return (
     <Ecra titulo="Cópias de segurança" rodape={<Botao texto="Voltar" secundario aoTocar={() => router.back()} />}>
       <Texto forte>Guardar num ficheiro</Texto>
@@ -84,12 +101,13 @@ export default function Copias() {
         desativado={ocupado}
         aoTocar={() => fazer('Não abri a cópia', async () => setEscolhida(await escolherCopia()))}
       />
+      <Botao texto="Repor do computador" secundario desativado={ocupado} aoTocar={() => setALerQr(true)} />
       {anterior && (
         <Botao
           texto="Voltar ao que tinha antes de repor"
           secundario
           desativado={ocupado}
-          aoTocar={() => fazer('Não abri a cópia', async () => setEscolhida(await lerCopia(anterior)))}
+          aoTocar={() => fazer('Não abri a cópia', async () => setEscolhida(await lerCopia(await anterior.bytes())))}
         />
       )}
 

@@ -5,6 +5,7 @@ export * from './juros';
 export * from './dividas';
 export * from './datas';
 export * from './historico';
+export * from './ligacao';
 export * from './bd/bd';
 export * from './bd/migracoes';
 export * from './bd/carteira';

@@ -1,0 +1,24 @@
+{
+  "name": "pc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "test": "vitest run",
+    "tipos": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nucleo": "*",
+    "qrcode": "^1.5.4",
+    "sql.js": "^1.13.0",
+    "tsx": "^4.23.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/sql.js": "^1.4.9",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
