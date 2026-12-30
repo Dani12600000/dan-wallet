@@ -6,12 +6,16 @@ interface Props {
   texto: string;
   aoTocar: () => void;
   secundario?: boolean;
+  /** Para apagar: só contorno e texto, na cor de erro. */
+  perigo?: boolean;
   desativado?: boolean;
   estilo?: StyleProp<ViewStyle>;
 }
 
-export function Botao({ texto, aoTocar, secundario, desativado, estilo }: Props) {
+export function Botao({ texto, aoTocar, secundario, perigo, desativado, estilo }: Props) {
   const cores = useCores();
+  const fundo = perigo ? 'transparent' : secundario ? cores.botao : cores.principal;
+  const letra = perigo ? cores.erro : secundario ? cores.texto : cores.sobrePrincipal;
   return (
     <Pressable
       accessibilityRole="button"
@@ -20,11 +24,12 @@ export function Botao({ texto, aoTocar, secundario, desativado, estilo }: Props)
       onPress={aoTocar}
       style={({ pressed }) => [
         estilos.botao,
-        { backgroundColor: secundario ? cores.botao : cores.principal, opacity: desativado ? 0.4 : pressed ? 0.75 : 1 },
+        { backgroundColor: fundo, opacity: desativado ? 0.4 : pressed ? 0.75 : 1 },
+        perigo && { borderWidth: 1, borderColor: cores.erro },
         estilo,
       ]}
     >
-      <Texto forte style={{ color: secundario ? cores.texto : cores.sobrePrincipal, textAlign: 'center' }}>
+      <Texto forte style={{ color: letra, textAlign: 'center' }}>
         {texto}
       </Texto>
     </Pressable>

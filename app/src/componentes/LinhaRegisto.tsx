@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { formatarDataHora, formatarEuros, type RegistoDivida } from 'nucleo';
 import { Texto } from './Texto';
 
@@ -8,9 +9,15 @@ export function nomeDoRegisto(registo: RegistoDivida): string {
   return registo.juros ? 'Juros' : NOMES[registo.tipo];
 }
 
+/** Um toque abre o registo, para o alterar ou apagar. */
 export function LinhaRegisto({ registo, nota }: { registo: RegistoDivida; nota?: string }) {
+  const router = useRouter();
   return (
-    <View style={estilos.linha}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/registo/[id]', params: { id: registo.acaoId } })}
+      style={({ pressed }) => [estilos.linha, { opacity: pressed ? 0.6 : 1 }]}
+    >
       <View style={{ flex: 1 }}>
         <Texto>{[nomeDoRegisto(registo), nota].filter(Boolean).join(' · ')}</Texto>
         {registo.motivo && !registo.juros && <Texto suave>{registo.motivo}</Texto>}
@@ -22,7 +29,7 @@ export function LinhaRegisto({ registo, nota }: { registo: RegistoDivida; nota?:
         {registo.tipo === 'pagamento' ? '−' : '+'}
         {formatarEuros(registo.valor)}
       </Texto>
-    </View>
+    </Pressable>
   );
 }
 

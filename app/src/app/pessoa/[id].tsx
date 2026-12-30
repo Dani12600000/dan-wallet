@@ -18,7 +18,7 @@ export default function EcraPessoa() {
 
   if (erro) return <Aviso titulo="Não consegui ler a pessoa" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
   if (pessoa === undefined) return null;
-  if (!pessoa) return <Aviso titulo="Esta pessoa já não tem dívidas" texto="A última foi desfeita." acao="Voltar" aoTocar={() => router.back()} />;
+  if (!pessoa) return <Aviso titulo="Esta pessoa já não tem dívidas" texto="A última foi apagada." acao="Voltar" aoTocar={() => router.back()} />;
 
   const final = saldo(pessoa.dividas);
   const abertas = pessoa.dividas.filter((d) => d.falta > 0);

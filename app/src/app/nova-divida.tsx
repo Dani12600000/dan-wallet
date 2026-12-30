@@ -17,6 +17,7 @@ import {
 import { useBd, useDados, useGravar, useMexeCarteira } from '../bd/contexto';
 import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
+import { CampoData } from '../componentes/CampoData';
 import { CampoValor, valorDe } from '../componentes/CampoValor';
 import { Ecra } from '../componentes/Ecra';
 import { EcraNotas } from '../componentes/EcraNotas';
@@ -26,12 +27,6 @@ import { Texto } from '../componentes/Texto';
 import { useCores } from '../tema';
 
 const SUGESTOES = 6;
-
-/** "3112" → "31/12", para se escrever a data só com o teclado numérico. */
-function comBarras(texto: string): string {
-  const d = texto.replace(/\D/g, '').slice(0, 8);
-  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
-}
 
 export default function NovaDivida() {
   const router = useRouter();
@@ -143,14 +138,7 @@ export default function NovaDivida() {
             <Campo nome="Descrição" value={descricao} onChangeText={setDescricao} autoFocus />
           </View>
           <View style={{ width: 150 }}>
-            <Campo
-              nome="Data-limite"
-              value={limite}
-              onChangeText={(texto) => setLimite(comBarras(texto))}
-              keyboardType="number-pad"
-              placeholder="dia/mês"
-              erro={limiteInvalido ? 'Ex.: 31/12' : null}
-            />
+            <CampoData nome="Data-limite" texto={limite} aoMudar={setLimite} invalida={limiteInvalido} />
           </View>
         </View>
       ) : (

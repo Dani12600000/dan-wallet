@@ -2,6 +2,7 @@ import { diferenca, saoValidas, type Quantidades } from '../carteira';
 import { DENOMINACOES, NOTA_500, type Centimos, type Denominacao } from '../dinheiro';
 import { problemaDaTroca, type Direcao, type Troca } from '../troca';
 import type { Bd } from './bd';
+import { gravarDefinicao, lerDefinicao } from './definicoes';
 
 /** A carteira atual é sempre a soma de todos os movimentos. */
 export async function lerCarteira(bd: Bd): Promise<Quantidades> {
@@ -86,27 +87,6 @@ export async function inserirLinhas(bd: Bd, acaoId: number, mudancas: Quantidade
     if (!mudou) continue;
     await bd.correr('INSERT INTO acao_linha (acao_id, denominacao, diferenca) VALUES (?, ?, ?)', [acaoId, d, mudou]);
   }
-}
-
-/** A última escolha de "Mexeu na minha carteira", para não a repetir em cada dívida. */
-export async function lerMexeCarteira(bd: Bd): Promise<boolean> {
-  return (await lerDefinicao(bd, 'mexe_carteira')) === '1';
-}
-
-export async function gravarMexeCarteira(bd: Bd, mexe: boolean): Promise<void> {
-  await bd.transacao(() => gravarDefinicao(bd, 'mexe_carteira', mexe ? '1' : '0'));
-}
-
-async function lerDefinicao(bd: Bd, chave: string): Promise<string | undefined> {
-  const [linha] = await bd.ler<{ valor: string }>('SELECT valor FROM definicao WHERE chave = ?', [chave]);
-  return linha?.valor;
-}
-
-async function gravarDefinicao(bd: Bd, chave: string, valor: string): Promise<void> {
-  await bd.correr(
-    'INSERT INTO definicao (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor',
-    [chave, valor],
-  );
 }
 
 export async function lerMostrar500(bd: Bd): Promise<boolean> {

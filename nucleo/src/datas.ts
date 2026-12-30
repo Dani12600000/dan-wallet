@@ -6,10 +6,15 @@ export function formatarData(momento: number): string {
   return `${doisDigitos(d.getDate())}/${doisDigitos(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+/** "23:05". */
+export function formatarHora(momento: number): string {
+  const d = new Date(momento);
+  return `${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`;
+}
+
 /** "29/12/2026 às 23:05". */
 export function formatarDataHora(momento: number): string {
-  const d = new Date(momento);
-  return `${formatarData(momento)} às ${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`;
+  return `${formatarData(momento)} às ${formatarHora(momento)}`;
 }
 
 /** Dia sem hora, no formato AAAA-MM-DD. */

@@ -88,7 +88,7 @@ export default function Imagem() {
 
   if (erro) return <Aviso titulo="Não consegui fazer a imagem" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
   if (dados === undefined) return null;
-  if (!dados) return <Aviso titulo="Esta dívida já não existe" texto="Foi desfeita." acao="Voltar" aoTocar={() => router.back()} />;
+  if (!dados) return <Aviso titulo="Esta dívida já não existe" texto="Foi apagada." acao="Voltar" aoTocar={() => router.back()} />;
 
   const enviar = () =>
     gravar(async () => {

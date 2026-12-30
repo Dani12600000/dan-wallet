@@ -8,6 +8,7 @@ export * from './historico';
 export * from './bd/bd';
 export * from './bd/migracoes';
 export * from './bd/carteira';
+export { gravarBloqueio, gravarMexeCarteira, lerBloqueio, lerMexeCarteira } from './bd/definicoes';
 export * from './bd/dividas';
 export * from './bd/historico';
 export * from './bd/desfazer';

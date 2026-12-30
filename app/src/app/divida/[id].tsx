@@ -28,7 +28,7 @@ export default function EcraDivida() {
   if (!dados) return null;
   const { divida, registos } = dados;
   // Acontece ao desfazer a criação da própria dívida.
-  if (!divida) return <Aviso titulo="Esta dívida já não existe" texto="Foi desfeita." acao="Voltar" aoTocar={() => router.back()} />;
+  if (!divida) return <Aviso titulo="Esta dívida já não existe" texto="Foi apagada." acao="Voltar" aoTocar={() => router.back()} />;
 
   const paga = divida.falta === 0;
   const pagou = divida.sentido === 'devem_me' ? 'Pagou' : 'Paguei';

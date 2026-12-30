@@ -68,6 +68,7 @@ export default function Inicio() {
           <EtiquetaSentido sentido="eu_devo" />
         </Cartao>
       </View>
+      <Botao texto="Histórico" secundario estilo={{ marginTop: 20 }} aoTocar={() => router.push('/historico')} />
     </Ecra>
   );
 }

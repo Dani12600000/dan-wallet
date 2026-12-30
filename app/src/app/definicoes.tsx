@@ -1,51 +1,83 @@
 import { useRouter } from 'expo-router';
-import { Alert, StyleSheet, Switch, View } from 'react-native';
-import { gravarMostrar500, lerMostrar500 } from 'nucleo';
-import { useBd, useDados } from '../bd/contexto';
+import { StyleSheet, Switch, View } from 'react-native';
+import { gravarBloqueio, gravarMostrar500, lerBloqueio, lerMostrar500, type Bd } from 'nucleo';
+import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
 import { Texto } from '../componentes/Texto';
-import { mensagemDeErro } from '../erros';
+import { confirmarIdentidade, temBloqueioDeEcra } from '../identidade';
 import { useCores } from '../tema';
+
+async function lerEcra(bd: Bd) {
+  const [mostrar500, bloqueio] = await Promise.all([lerMostrar500(bd), lerBloqueio(bd)]);
+  return { mostrar500, bloqueio };
+}
 
 export default function Definicoes() {
   const router = useRouter();
   const { bd } = useBd();
-  const cores = useCores();
-  const { dados: mostrar500, erro, recarregar } = useDados(lerMostrar500);
+  const { dados, erro, recarregar } = useDados(lerEcra);
+  const { gravar } = useGravar('Não mudei');
 
   if (erro) return <Aviso titulo="Não consegui ler as definições" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
-  if (mostrar500 === undefined) return null;
+  if (!dados) return null;
 
-  const mudar = async (mostrar: boolean) => {
-    try {
-      await gravarMostrar500(bd, mostrar);
-    } catch (e) {
-      Alert.alert('Não mudei', mensagemDeErro(e));
-    }
-    await recarregar();
-  };
+  const mudar = (tarefa: () => Promise<void>) => gravar(tarefa).then(recarregar);
+  const mudar500 = (mostrar: boolean) => mudar(() => gravarMostrar500(bd, mostrar));
+  const mudarBloqueio = (ligar: boolean) =>
+    mudar(async () => {
+      if (ligar && !(await temBloqueioDeEcra())) {
+        throw new Error('O telemóvel não tem bloqueio de ecrã. Põe primeiro um PIN ou uma impressão digital nas definições dele.');
+      }
+      // Também para desligar: senão, bastava apanhar a app aberta.
+      if (await confirmarIdentidade(ligar ? 'Ligar o bloqueio' : 'Desligar o bloqueio')) await gravarBloqueio(bd, ligar);
+    });
 
   return (
     <Ecra titulo="Definições" rodape={<Botao texto="Voltar" secundario aoTocar={() => router.back()} />}>
-      <View style={estilos.linha}>
-        <View style={{ flex: 1 }}>
-          <Texto forte>Nota de 500 €</Texto>
-          <Texto tamanho="pequeno" suave>
-            Aparece na lista de notas e moedas
-          </Texto>
-        </View>
-        <Switch
-          accessibilityLabel="Mostrar a nota de 500 euros"
-          value={mostrar500}
-          onValueChange={mudar}
-          trackColor={{ true: cores.principal, false: cores.contorno }}
-          thumbColor={cores.cartao}
-        />
-      </View>
+      <Interruptor
+        nome="Impressão digital"
+        nota="Pede-a, ou o PIN do telemóvel, ao abrir a app e depois de 1 minuto fora dela"
+        ligado={dados.bloqueio}
+        aoMudar={mudarBloqueio}
+      />
+      <Interruptor
+        nome="Nota de 500 €"
+        nota="Aparece na lista de notas e moedas"
+        ligado={dados.mostrar500}
+        aoMudar={mudar500}
+      />
       <Botao texto="Cópias de segurança" secundario aoTocar={() => router.push('/copias')} />
     </Ecra>
+  );
+}
+
+interface PropsInterruptor {
+  nome: string;
+  nota: string;
+  ligado: boolean;
+  aoMudar: (ligado: boolean) => void;
+}
+
+function Interruptor({ nome, nota, ligado, aoMudar }: PropsInterruptor) {
+  const cores = useCores();
+  return (
+    <View style={estilos.linha}>
+      <View style={{ flex: 1 }}>
+        <Texto forte>{nome}</Texto>
+        <Texto tamanho="pequeno" suave>
+          {nota}
+        </Texto>
+      </View>
+      <Switch
+        accessibilityLabel={nome}
+        value={ligado}
+        onValueChange={aoMudar}
+        trackColor={{ true: cores.principal, false: cores.contorno }}
+        thumbColor={cores.cartao}
+      />
+    </View>
   );
 }
 

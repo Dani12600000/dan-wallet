@@ -11,10 +11,12 @@ interface Props {
   canto?: ReactNode;
   /** Fica sempre visível em baixo, ao alcance do polegar. */
   rodape?: ReactNode;
+  /** Desliga-se quando o conteúdo já é uma lista que rola. */
+  rolar?: boolean;
   children: ReactNode;
 }
 
-export function Ecra({ titulo, canto, rodape, children }: Props) {
+export function Ecra({ titulo, canto, rodape, rolar = true, children }: Props) {
   const cores = useCores();
   const margens = useSafeAreaInsets();
   return (
@@ -25,9 +27,13 @@ export function Ecra({ titulo, canto, rodape, children }: Props) {
         </Texto>
         {canto}
       </View>
-      <ScrollView contentContainerStyle={estilos.conteudo} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {rolar ? (
+        <ScrollView contentContainerStyle={estilos.conteudo} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1 }}>{children}</View>
+      )}
       <BarraDesfazer />
       {rodape && (
         <View

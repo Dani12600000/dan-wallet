@@ -28,10 +28,21 @@ async function lerNotas(bd: Bd) {
   return { carteira, mostrar500 };
 }
 
-/** A proposta de notas e moedas para um valor, com as correções feitas à mão. */
-export function useTroca(direcao: Direcao, valor: number | null) {
-  const { dados } = useDados(lerNotas);
-  const [corrigida, setCorrigida] = useState<{ valor: number; troca: Troca } | null>(null);
+interface Registada {
+  /** O que havia na carteira antes do registo. */
+  carteira: Quantidades;
+  corrigida: { valor: number; troca: Troca } | null;
+}
+
+/**
+ * A proposta de notas e moedas para um valor, com as correções feitas à mão. Ao
+ * alterar um registo antigo, `registada` traz o que ele tinha gravado.
+ */
+export function useTroca(direcao: Direcao, valor: number | null, registada?: Registada) {
+  const { dados: lidos } = useDados(lerNotas);
+  const carteira = registada?.carteira;
+  const dados = useMemo(() => lidos && { ...lidos, carteira: carteira ?? lidos.carteira }, [lidos, carteira]);
+  const [corrigida, setCorrigida] = useState(registada?.corrigida ?? null);
 
   const proposta = useMemo(
     () => (dados && valor ? (propor(direcao, valor, dados.carteira) ?? VAZIA) : VAZIA),
