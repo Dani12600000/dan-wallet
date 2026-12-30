@@ -69,7 +69,8 @@ try {
     }
     Push-Location android
     try {
-      Invoke-Passo 'Compilar' { .\gradlew.bat :app:assembleRelease --init-script "$Copia\scripts\caminhos-curtos.gradle" "-PreactNativeArchitectures=$Abi" --max-workers=2 --no-daemon --console=plain }
+      # useLegacyPackaging comprime as bibliotecas nativas: o APK fica com quase metade do tamanho.
+      Invoke-Passo 'Compilar' { .\gradlew.bat :app:assembleRelease --init-script "$Copia\scripts\caminhos-curtos.gradle" "-PreactNativeArchitectures=$Abi" "-Pexpo.useLegacyPackaging=true" --max-workers=2 --no-daemon --console=plain }
     } finally { Pop-Location }
   } finally { Pop-Location }
 } finally { Pop-Location }
