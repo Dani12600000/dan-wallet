@@ -16,9 +16,11 @@ import {
   lerMexeCarteira,
   lerRegistos,
   migrar,
+  prepararCopia,
   problemaDaTroca,
   propor,
   registarPagamento,
+  substituirDados,
   sugerirTroco,
   total,
   type Bd,
@@ -192,6 +194,12 @@ it('quem vem da versão anterior mantém as dívidas, sem juros', async () => {
     INSERT INTO acao (id, tipo, data, criada_em) VALUES (1, 'divida_nova', 1, 1);
     INSERT INTO divida (id, pessoa_id, sentido) VALUES (1, 1, 'devem_me');
     INSERT INTO divida_registo (divida_id, acao_id, tipo, valor) VALUES (1, 1, 'inicial', 1000);`);
-  await migrar(bd);
+  await prepararCopia(bd);
   expect(await lerRegistos(bd, 1)).toMatchObject([{ valor: 1000, juros: 0 }]);
+
+  // E uma cópia feita nessa versão repõe-se na atual.
+  const atual = abrirBdNode();
+  await migrar(atual);
+  await substituirDados(atual, bd);
+  expect(await lerRegistos(atual, 1)).toEqual(await lerRegistos(bd, 1));
 });

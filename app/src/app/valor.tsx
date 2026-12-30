@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 import {
   acrescentarExtra,
   calcularJuros,
@@ -93,14 +93,10 @@ export default function Valor() {
       canto={<Botao texto="Cancelar" secundario aoTocar={() => router.back()} estilo={{ minHeight: 48 }} />}
       rodape={
         <>
-          {extra && (
-            <Opcao
-              texto={juros > 0 ? `Com juros: +${formatarEuros(juros)}` : 'Com juros'}
-              ligada={comJuros}
-              aoMudar={setComJuros}
-            />
-          )}
-          <Opcao texto="Mexeu na minha carteira" ligada={mexe} aoMudar={mudarMexe} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            {extra && <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />}
+            <Opcao texto="Mexeu na carteira" ligada={mexe} aoMudar={mudarMexe} />
+          </View>
           <Botao
             texto={valor === null ? 'Gravar' : `Gravar ${extra ? '+' : '−'}${formatarEuros(valor + juros)}`}
             desativado={valor === null || aGravar}
@@ -111,6 +107,7 @@ export default function Valor() {
     >
       <Texto suave>
         {divida.pessoa} · {divida.falta === 0 ? 'paga' : `faltam ${formatarEuros(divida.falta)}`}
+        {juros > 0 && ` · juros ${formatarEuros(juros)}`}
         {extra && valor !== null && ` · passa a ${formatarEuros(divida.falta + valor + juros)}`}
       </Texto>
       <CampoValor texto={texto} aoMudar={setTexto} />

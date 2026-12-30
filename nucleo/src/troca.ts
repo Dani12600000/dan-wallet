@@ -106,8 +106,8 @@ export function problemaDaTroca(direcao: Direcao, valor: Centimos, troca: Troca,
     return 'Estás a entregar notas ou moedas que não tens na carteira.';
   }
   const liquido = direcao === 'sai' ? total(troca.sai) - total(troca.entra) : total(troca.entra) - total(troca.sai);
-  if (liquido < valor) return `Faltam ${formatarEuros(valor - liquido)}.`;
-  if (liquido > valor) return `Há ${formatarEuros(liquido - valor)} a mais.`;
+  if (liquido < valor) return `Assim dá ${formatarEuros(liquido)}. Faltam ${formatarEuros(valor - liquido)}.`;
+  if (liquido > valor) return `Assim dá ${formatarEuros(liquido)}. Há ${formatarEuros(liquido - valor)} a mais.`;
   if (!saoValidas(somar(carteira, troca.entra))) return 'Ficavas com notas ou moedas a mais para a app contar.';
   return null;
 }
