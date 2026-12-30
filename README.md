@@ -5,6 +5,7 @@ App Android de uso pessoal para o dinheiro físico na carteira e as dívidas com
 - `nucleo/`: regras do dinheiro e base de dados, em TypeScript puro, com testes.
 - `app/`: a app, em Expo. O nome visível está em `app/nome.json`.
 - `pc/`: o programa do computador, que recebe os dados da app e os mostra numa página.
+- `treino/`: ensinar a câmara a reconhecer notas e moedas, em Python.
 - `scripts/`: gerar e instalar o APK.
 - `IDEIAS.md`: sugestões por fazer.
 
@@ -35,6 +36,24 @@ A página mostra a última cópia com os pedidos à espera já aplicados (`pc/sr
 - **O olho** da página é independente do da app. Os valores são tapados no programa, antes de a página sair (`moldura`, em `pc/src/paginas.ts`), e só a palavra-passe os volta a mostrar.
 - O formato dos pedidos está em `nucleo/src/ligacao.ts` e o dos ficheiros em `pc/src/cofre.ts`.
 - Para experimentar sem mexer nas cópias a sério, define `CARTEIRA_PASTA` com outra pasta.
+
+## Câmara
+
+A câmara é um módulo próprio (`app/modules/contador`, em Kotlin): corre em cada imagem duas redes pequenas, no telemóvel e sem internet. A primeira (YOLOX-Nano) encontra as notas e moedas; a segunda diz o valor de cada moeda, vista de perto. As regras que juntam várias imagens seguidas e comparam os tamanhos das moedas estão em `nucleo/src/camara.ts`. O que se conta só entra na carteira ao gravar um Gastei ou um Recebi.
+
+Quando se corrige uma fotografia, ela segue para o computador emparelhado e fica em `Documentos\Carteira\exemplos`, sem cifra. Podes apagá-las à vontade. Para treinar com elas:
+
+```powershell
+python treino/moedas.py
+python treino/exportar.py
+python treino/avaliar.py
+```
+
+`moedas.py` demora uns 8 minutos e ensina a distinguir as moedas. Para encontrar melhor as peças, ou para as notas, corre antes `python treino/treinar.py 3000 --continuar`, que demora perto de 40.
+
+Precisa de uma placa NVIDIA e das imagens e ferramentas em `%USERPROFILE%\.carteira-treino`, que ficam fora do Git: usa o Python de `venv\Scripts` dessa pasta. `preparar.py` junta as imagens descarregadas. Depois de exportar, gera um APK novo.
+
+O modelo vem do [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0). As imagens são dos conjuntos `davidemartinelli710/euro-coins-and-bills` (MIT) e `janstaffa/euro-coins-dataset` (Apache 2.0), no Kaggle, e `3v3r51nc3/eurocoin-vision-dataset` (MIT), no Hugging Face.
 
 ## Chave de assinatura
 

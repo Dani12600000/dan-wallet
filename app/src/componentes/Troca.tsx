@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { use, useMemo, useState } from 'react';
+import { Modal, View } from 'react-native';
 import {
   DENOMINACOES,
   NOTA_500,
@@ -18,7 +18,9 @@ import {
   type Troca,
 } from 'nucleo';
 import { useDados } from '../bd/contexto';
+import { Aberta } from './Bloqueio';
 import { Botao } from './Botao';
+import { ContadorCamara } from './ContadorCamara';
 import { LinhaContagem } from './LinhaContagem';
 import { Texto } from './Texto';
 
@@ -37,18 +39,22 @@ interface Registada {
 
 /**
  * A proposta de notas e moedas para um valor, com as correções feitas à mão. Ao
- * alterar um registo antigo, `registada` traz o que ele tinha gravado.
+ * alterar um registo antigo, `registada` traz o que ele tinha gravado. `jaContado`
+ * é o que a câmara contou antes de se abrir o ecrã.
  */
-export function useTroca(direcao: Direcao, valor: number | null, registada?: Registada) {
+export function useTroca(direcao: Direcao, valor: number | null, registada?: Registada, jaContado?: Quantidades) {
   const { dados: lidos } = useDados(lerNotas);
   const carteira = registada?.carteira;
   const dados = useMemo(() => lidos && { ...lidos, carteira: carteira ?? lidos.carteira }, [lidos, carteira]);
   const [corrigida, setCorrigida] = useState(registada?.corrigida ?? null);
+  // O que se contou continua a valer quando o valor muda: só muda o troco.
+  const [contado, setContado] = useState(jaContado ?? null);
 
-  const proposta = useMemo(
-    () => (dados && valor ? (propor(direcao, valor, dados.carteira) ?? VAZIA) : VAZIA),
-    [direcao, valor, dados],
-  );
+  const proposta = useMemo(() => {
+    if (!dados || !valor) return VAZIA;
+    if (contado) return corrigirTroca(direcao, valor, VAZIA, direcao, contado, dados.carteira);
+    return propor(direcao, valor, dados.carteira) ?? VAZIA;
+  }, [direcao, valor, dados, contado]);
   // As correções só valem para o valor em que foram feitas.
   const troca = corrigida && corrigida.valor === valor ? corrigida.troca : proposta;
 
@@ -58,6 +64,16 @@ export function useTroca(direcao: Direcao, valor: number | null, registada?: Reg
     setCorrigida({ valor, troca: nova });
   };
 
+  /** Fica com o que a câmara contou, em vez da proposta. */
+  const contar = (lado: Direcao, quantidades: Quantidades) => {
+    if (lado !== direcao) {
+      if (valor) setCorrigida({ valor, troca: { ...troca, [lado]: quantidades } });
+      return;
+    }
+    setCorrigida(null);
+    setContado(quantidades);
+  };
+
   return {
     direcao,
     valor,
@@ -65,6 +81,7 @@ export function useTroca(direcao: Direcao, valor: number | null, registada?: Reg
     proposta,
     troca,
     mudar,
+    contar,
     problema: dados && valor ? problemaDaTroca(direcao, valor, troca, dados.carteira) : null,
     pronta: !!dados && !!valor,
   };
@@ -78,8 +95,10 @@ export function resumoDaTroca({ direcao, troca, problema }: EstadoTroca): string
 }
 
 export function ListaTroca({ estado }: { estado: EstadoTroca }) {
-  const { direcao, valor, dados, troca, proposta, mudar } = estado;
+  const { direcao, valor, dados, troca, proposta, mudar, contar } = estado;
   const [todas, setTodas] = useState(false);
+  const [camara, setCamara] = useState<Direcao | null>(null);
+  const aberta = use(Aberta);
   if (!dados || !valor) return null;
 
   const lista = (lado: Direcao, titulo: string) => {
@@ -106,6 +125,7 @@ export function ListaTroca({ estado }: { estado: EstadoTroca }) {
             aoMudar={(quantidade) => mudar(lado, d, quantidade)}
           />
         ))}
+        <Botao texto={doTroco ? 'Conferir o troco com a câmara' : 'Contar com a câmara'} secundario aoTocar={() => setCamara(lado)} />
       </View>
     );
   };
@@ -115,6 +135,27 @@ export function ListaTroca({ estado }: { estado: EstadoTroca }) {
       {direcao === 'sai' ? lista('sai', 'Entregas') : lista('entra', 'Recebes')}
       {direcao === 'sai' ? lista('entra', 'Troco que recebes') : lista('sai', 'Troco que dás')}
       {!todas && <Botao texto="Outras notas e moedas" secundario aoTocar={() => setTodas(true)} />}
+      {/* Uma janela destas ficava por cima do ecrã de bloqueio: com a app trancada, fecha-se. */}
+      <Modal visible={camara !== null && aberta} animationType="slide" onRequestClose={() => setCamara(null)}>
+        {camara && (
+          <ContadorCamara
+            titulo={camara === direcao ? 'Contar' : 'Conferir o troco'}
+            esperado={camara === direcao ? undefined : total(troca[direcao]) - valor}
+            acoes={(quantidades, acabar) => (
+              <Botao
+                texto={`Usar ${formatarEuros(total(quantidades))}`}
+                desativado={total(quantidades) === 0}
+                aoTocar={() => {
+                  acabar();
+                  contar(camara, quantidades);
+                  setCamara(null);
+                }}
+              />
+            )}
+            aoFechar={() => setCamara(null)}
+          />
+        )}
+      </Modal>
     </>
   );
 }

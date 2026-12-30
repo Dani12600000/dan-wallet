@@ -1,26 +1,28 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { formatarEuros, gravarMovimento, type Direcao } from 'nucleo';
+import { formatarEuros, gravarMovimento, total, type Direcao, type Quantidades } from 'nucleo';
 import { useBd, useGravar } from '../bd/contexto';
 import { Botao } from '../componentes/Botao';
 import { Campo } from '../componentes/Campo';
-import { CampoValor, valorDe } from '../componentes/CampoValor';
+import { CampoValor, paraEscrever, valorDe } from '../componentes/CampoValor';
 import { Ecra } from '../componentes/Ecra';
 import { EscolherConta, useConta } from '../componentes/EscolherConta';
 import { Texto } from '../componentes/Texto';
 import { ListaTroca, resumoDaTroca, useTroca } from '../componentes/Troca';
 
-/** Gastei e Recebi. */
+/** Gastei e Recebi. `contado` é o que a câmara contou, se se veio de lá. */
 export default function Movimento() {
   const router = useRouter();
-  const direcao: Direcao = useLocalSearchParams<{ direcao: Direcao }>().direcao === 'entra' ? 'entra' : 'sai';
+  const parametros = useLocalSearchParams<{ direcao: Direcao; contado?: string }>();
+  const direcao: Direcao = parametros.direcao === 'entra' ? 'entra' : 'sai';
+  const [contado] = useState(() => (parametros.contado ? (JSON.parse(parametros.contado) as Quantidades) : undefined));
   const gastei = direcao === 'sai';
   const { bd, avisarGravada } = useBd();
   const { aGravar, gravar } = useGravar();
-  const [texto, setTexto] = useState('');
+  const [texto, setTexto] = useState(contado ? paraEscrever(total(contado)) : '');
   const [descricao, setDescricao] = useState('');
   const valor = valorDe(texto);
-  const estado = useTroca(direcao, valor);
+  const estado = useTroca(direcao, valor, undefined, contado);
   const { contas, conta, mudar: mudarConta } = useConta();
 
   const gravarTudo = () =>
@@ -48,7 +50,7 @@ export default function Movimento() {
         </>
       }
     >
-      <CampoValor texto={texto} aoMudar={setTexto} />
+      <CampoValor texto={texto} aoMudar={setTexto} semFoco={!!contado} />
       <EscolherConta contas={contas} conta={conta} aoMudar={mudarConta} muda={(gastei ? -1 : 1) * (valor ?? 0)} />
       <Campo
         nome="Descrição (opcional)"

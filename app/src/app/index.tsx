@@ -95,8 +95,9 @@ export default function Inicio() {
         </Cartao>
       </View>
       <View style={[estilos.lado, { marginTop: 20 }]}>
-        <Botao texto="Histórico" secundario estilo={{ flex: 1 }} aoTocar={() => router.push('/historico')} />
-        <Botao texto="Contas" secundario estilo={{ flex: 1 }} aoTocar={() => router.push('/contas')} />
+        <Botao texto="Histórico" secundario estilo={estilos.terco} aoTocar={() => router.push('/historico')} />
+        <Botao texto="Contas" secundario estilo={estilos.terco} aoTocar={() => router.push('/contas')} />
+        <Botao texto="Câmara" secundario estilo={estilos.terco} aoTocar={() => router.push('/camara')} />
       </View>
     </Ecra>
   );

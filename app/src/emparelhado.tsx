@@ -3,9 +3,10 @@ import { Alert, AppState } from 'react-native';
 import { descreverRemoto, esconder, gravarRemoto, type Bd, type Destino, type Resultado } from 'nucleo';
 import { useBd } from './bd/contexto';
 import { Aberta } from './componentes/Bloqueio';
-import { emparelhar, enviarCopia, esquecerComputador, lerEmparelhado, sincronizar } from './computador';
+import { emparelhar, enviarCopia, enviarExemplo, esquecerComputador, lerEmparelhado, sincronizar } from './computador';
 import { mensagemDeErro } from './erros';
 import { Escondidos } from './escondidos';
+import { apagarExemplo, proximoExemplo } from './exemplos';
 
 const INTERVALO = 3_000;
 /** Com o computador desligado não vale a pena insistir tanto. */
@@ -32,6 +33,8 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
   /** Respostas que o computador ainda não recebeu. */
   const respostas = useRef<Resultado[]>([]);
   const ultimoEnvio = useRef('');
+  /** Um programa antigo no computador não aceita exemplos: não se insiste até a app abrir outra vez. */
+  const semExemplos = useRef(false);
 
   useEffect(() => {
     // Se a zona segura não abrir, basta emparelhar outra vez.
@@ -85,6 +88,19 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
     ultimoEnvio.current = envio;
   });
 
+  /** Uma fotografia de cada vez, sem atrasar o resto. Só se apaga daqui depois de lá chegar. */
+  const ensinar = useEffectEvent(async (destino: Destino) => {
+    if (semExemplos.current) return;
+    try {
+      const exemplo = await proximoExemplo();
+      if (!exemplo) return;
+      await enviarExemplo(destino, exemplo);
+      apagarExemplo(exemplo.nome);
+    } catch {
+      semExemplos.current = true;
+    }
+  });
+
   useEffect(() => {
     if (!destino || !ativa) return;
     let parou = false;
@@ -94,6 +110,7 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
       try {
         await receber(destino);
         await mostrar(destino);
+        await ensinar(destino);
         if (!parou) setLigacao((l) => (l.estado === 'ligado' ? l : { estado: 'ligado' }));
       } catch (e) {
         espera = INTERVALO_SEM_LIGACAO;

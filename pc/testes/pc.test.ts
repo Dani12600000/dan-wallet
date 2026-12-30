@@ -247,6 +247,22 @@ describe('programa', () => {
     expect(await (await pedir(`/carteira?copia=${copias[1]}`)).text()).toContain('Estás a ver a cópia de');
   });
 
+  it('guarda as fotografias corrigidas para treinar a câmara, e só essas', async () => {
+    const d = await emparelhar();
+    const caixas = [{ x: 0.5, y: 0.5, w: 0.1, h: 0.08, denominacao: 200 }];
+    const mandar = (mudar: object) => {
+      const imagem = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64');
+      return telemovel(d, 'exemplo', Buffer.from(JSON.stringify({ nome: '1767100000000', imagem, caixas, ...mudar })));
+    };
+    expect((await mandar({ nome: '../fora' })).estado).toBe(422);
+    expect((await mandar({ imagem: Buffer.from('<html>').toString('base64') })).estado).toBe(422);
+    expect((await mandar({ caixas: [{ ...caixas[0], denominacao: 3 }] })).estado).toBe(422);
+    expect(readdirSync(pasta)).not.toContain('exemplos');
+    expect((await mandar({})).estado).toBe(200);
+    expect(readdirSync(join(pasta, 'exemplos'))).toEqual(['1767100000000.jpg', '1767100000000.json']);
+    expect(JSON.parse(readFileSync(join(pasta, 'exemplos', '1767100000000.json'), 'utf8'))).toEqual(caixas);
+  });
+
   it('recusa o que não traz a chave, o que é repetido e o que não é da app', async () => {
     const d = await emparelhar();
     const dados = await exemplo();

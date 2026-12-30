@@ -17,8 +17,9 @@
  * - `enviar`: leva a base de dados inteira, a pedido do dono.
  * - `atualizar`: o mesmo, mas sozinho, depois de cada mudança.
  * - `repor`: traz uma cópia do computador.
+ * - `exemplo`: leva uma fotografia corrigida, para treinar a câmara.
  */
-export const PEDIDOS = ['emparelhar', 'sincronizar', 'enviar', 'atualizar', 'repor'] as const;
+export const PEDIDOS = ['emparelhar', 'sincronizar', 'enviar', 'atualizar', 'repor', 'exemplo'] as const;
 export type Pedido = (typeof PEDIDOS)[number];
 
 export const TAMANHO_IV = 12;

@@ -1,0 +1,30 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'pt.dan.contador'
+version = '1.0.0'
+
+android {
+  namespace "pt.dan.contador"
+  defaultConfig { consumerProguardFiles 'regras.pro' }
+  // O modelo vai sem compressão, para abrir depressa.
+  androidResources { noCompress += "onnx" }
+}
+
+// O mesmo que faz o expo-camera: sem isto, o CameraX não compila.
+configurations.configureEach {
+  resolutionStrategy.force "com.google.guava:listenablefuture:1.0"
+}
+
+dependencies {
+  // A versão do expo-camera, para não haver duas.
+  def camerax_version = "1.6.0"
+  implementation "androidx.camera:camera-core:${camerax_version}"
+  implementation "androidx.camera:camera-camera2:${camerax_version}"
+  implementation "androidx.camera:camera-lifecycle:${camerax_version}"
+  implementation "androidx.camera:camera-view:${camerax_version}"
+  // As versões seguintes pesam o dobro ou mais.
+  implementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
+}

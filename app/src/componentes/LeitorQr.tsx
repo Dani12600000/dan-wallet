@@ -1,12 +1,13 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, StyleSheet, View } from 'react-native';
+import { CameraView } from 'expo-camera';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { lerQr, type Destino } from 'nucleo';
 import { nome } from '../../nome.json';
 import { mensagemDeErro } from '../erros';
 import { useCores } from '../tema';
 import { Botao } from './Botao';
 import { Ecra } from './Ecra';
+import { PermissaoCamara } from './PermissaoCamara';
 import { Texto } from './Texto';
 
 interface Props {
@@ -20,16 +21,10 @@ interface Props {
 /** Lê o QR da página do computador, para emparelhar. Se falhar, diz porquê e volta a ler. */
 export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
   const cores = useCores();
-  const [permissao, pedirPermissao] = useCameraPermissions();
   const [estado, setEstado] = useState<'a-ler' | 'ocupado' | 'parado'>('a-ler');
   const [aviso, setAviso] = useState<string | null>(null);
   // A câmara lê o mesmo QR várias vezes seguidas; só conta a primeira.
   const lido = useRef(false);
-
-  const porPedir = permissao?.status === 'undetermined';
-  useEffect(() => {
-    if (porPedir) void pedirPermissao();
-  }, [porPedir, pedirPermissao]);
 
   const ler = async (texto: string) => {
     if (lido.current) return;
@@ -69,8 +64,8 @@ export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
             <Texto>{aFazer}</Texto>
           </View>
         )}
-        {estado === 'a-ler' && permissao?.granted && (
-          <>
+        {estado === 'a-ler' && (
+          <PermissaoCamara motivo="A app precisa da câmara para ler o QR do computador.">
             <Texto>No computador, abre a página {nome} em &quot;Telemóvel&quot; e aponta a câmara ao QR.</Texto>
             <CameraView
               style={estilos.camara}
@@ -78,16 +73,7 @@ export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
               onBarcodeScanned={({ data }) => void ler(data)}
               onMountError={({ message }) => setAviso(`A câmara não abriu: ${message}`)}
             />
-          </>
-        )}
-        {permissao && !permissao.granted && !porPedir && (
-          <>
-            <Texto>A app precisa da câmara para ler o QR do computador. Não a usa para mais nada.</Texto>
-            <Botao
-              texto={permissao.canAskAgain ? 'Permitir a câmara' : 'Abrir as definições da app'}
-              aoTocar={() => void (permissao.canAskAgain ? pedirPermissao() : Linking.openSettings())}
-            />
-          </>
+          </PermissaoCamara>
         )}
         {aviso && <Texto style={{ color: cores.erro }}>{aviso}</Texto>}
       </View>

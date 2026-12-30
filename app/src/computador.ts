@@ -7,6 +7,7 @@ import {
   contextoDoPedido,
   emHexadecimal,
   type Destino,
+  type Exemplo,
   type Pedido,
   type RegistoRemoto,
   type Resultado,
@@ -45,6 +46,10 @@ export async function sincronizar(destino: Destino, resultados: Resultado[]): Pr
 /** Envia uma cópia completa. As automáticas vão-se substituindo umas às outras no computador. */
 export async function enviarCopia(bd: BdDaApp, destino: Destino, automatica = false): Promise<void> {
   await pedir(destino, automatica ? 'atualizar' : 'enviar', await bd.exportar());
+}
+
+export async function enviarExemplo(destino: Destino, exemplo: Exemplo): Promise<void> {
+  await pedir(destino, 'exemplo', bytes(JSON.stringify(exemplo)));
 }
 
 /** Traz a cópia que está escolhida na página do computador. */

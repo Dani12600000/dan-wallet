@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import {
   ErroExcesso,
   acaoDaRef,
@@ -24,6 +25,7 @@ import { FORMULARIOS_DAS_CONTAS, paginaContas } from './contas';
 import { exportarCsv, type Tabela } from './csv';
 import { Emparelhamento } from './emparelhamento';
 import { ESTILO } from './estilo';
+import { guardarExemplo } from './exemplos';
 import { barraDaFila, listaDaFila } from './fila';
 import { FORMULARIOS as DOS_REGISTOS, detalheDaDivida, pedirParaApagar } from './formularios';
 import { html, type Html } from './html';
@@ -117,6 +119,10 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       const { registos, mudou } = par!.sincronizar(resultados, versao);
       if (mudou) mudancas++;
       return Buffer.from(JSON.stringify({ registos }));
+    }
+    if (pedido === 'exemplo') {
+      guardarExemplo(join(pasta, 'exemplos'), JSON.parse(dados.toString()));
+      return new Uint8Array();
     }
     if (pedido !== 'repor') {
       await umDeCadaVez(() => guardar(dados, pedido === 'atualizar'));
