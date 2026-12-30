@@ -182,9 +182,9 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
       </form>
       ${
         e.emparelhado !== 'nao' &&
-        html`<h2>Desemparelhar</h2>
-          <p>O telemóvel deixa de poder ligar-se até leres um QR novo. As cópias e os registos à espera ficam.</p>
-          <form method="post" action="/desemparelhar"><button>Desemparelhar</button></form>`
+        html`<h2>Mudaste de telemóvel ou reinstalaste a app?</h2>
+          <p>Desemparelha para voltares a ver o QR. O telemóvel de agora deixa de se ligar; as cópias e os registos à espera ficam.</p>
+          <form method="post" action="/desemparelhar"><button>Desemparelhar e mostrar o QR</button></form>`
       }`;
 }
 

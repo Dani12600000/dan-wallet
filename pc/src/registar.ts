@@ -52,7 +52,7 @@ export function lerRegisto(p: URLSearchParams, agora: number): Registo | string 
 export async function paginaRegistar(
   bd: Bd,
   tipo: Tipo,
-  estado: { fila: readonly NaFila[]; ligado: boolean },
+  estado: { fila: readonly NaFila[]; ligado: boolean; telemovel: unknown },
   escrito?: { campos: URLSearchParams; erro: string },
 ): Promise<Html> {
   const [contas, ultima, pessoas, mexe] = await Promise.all([lerContas(bd), lerUltimaConta(bd), lerPessoas(bd), lerMexeCarteira(bd)]);
@@ -99,9 +99,13 @@ export async function paginaRegistar(
       </section>
       <section id="fila" data-vivo>
         <h2 style="margin-top:0">No telemóvel</h2>
-        <p class="${estado.ligado ? 'devem_me' : 'suave'}">
-          ${estado.ligado ? 'A app está aberta: o que registares entra em segundos.' : 'A app está fechada. O que registares entra quando a abrires.'}
-        </p>
+        ${
+          estado.ligado
+            ? html`<p class="devem_me">A app está aberta: o que registares entra em segundos.</p>`
+            : estado.telemovel
+              ? html`<p class="suave">A app não está ligada. O que registares entra quando a abrires na mesma rede.</p>`
+              : html`<p class="suave">O que registares fica à espera até <a href="/ligar">emparelhares o telemóvel</a>.</p>`
+        }
         ${estado.fila.map((f) => linhaDaFila(f, tipo))}
       </section>
     </div>`;

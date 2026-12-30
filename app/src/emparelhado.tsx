@@ -41,7 +41,8 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
   const receber = useEffectEvent(async (destino: Destino) => {
     const registos = await sincronizar(destino, respostas.current);
     respostas.current = [];
-    if (registos.length === 0) return;
+    // Numa app acabada de instalar ficam à espera: se entrassem já, repor os dados a seguir apagava-os.
+    if (registos.length === 0 || (await contarMudancas(bd)) === null) return;
 
     const gravados: number[] = [];
     const recusados: string[] = [];

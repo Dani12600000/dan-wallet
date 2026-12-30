@@ -62,6 +62,7 @@ input, select { display: block; background: var(--cartao); color: var(--texto); 
 .entrada input { width: 100%; }
 .entrada label { margin: 16px 0; }
 button, .botao { display: inline-flex; align-items: center; border: 0; background: var(--botao); color: var(--texto); font-weight: 600; cursor: pointer; text-decoration: none; }
+[hidden] { display: none; }
 button.principal { background: var(--principal); color: var(--sobre); }
 .tipos { gap: 8px; margin-top: 12px; }
 .tipos a { background: var(--botao); color: var(--texto); border: 0; border-radius: 24px; padding: 10px 18px; }
