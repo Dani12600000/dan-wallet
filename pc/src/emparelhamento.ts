@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import type { RegistoRemoto, Resultado } from 'nucleo';
+import { randomBytes } from 'node:crypto';
+import { VERSAO_REMOTO, type RegistoRemoto, type Resultado } from 'nucleo';
 import type { Cofre } from './cofre';
 
 export interface NaFila {
@@ -15,8 +15,8 @@ interface Guardado {
   fila: NaFila[];
 }
 
-/** Quantos registos já respondidos continuam na página. */
-const RESPONDIDOS = 10;
+/** Quantos registos já respondidos se guardam. Têm de chegar até vir a cópia que já os traz. */
+const RESPONDIDOS = 100;
 /** A app pergunta de 3 em 3 segundos. */
 const TEMPO_LIGADO = 12_000;
 
@@ -26,6 +26,10 @@ export class Emparelhamento {
   /** Só passa a definitivo quando o telemóvel o usar: a resposta com a chave pode perder-se. */
   private porConfirmar: Guardado['telemovel'] = null;
   private visto = 0;
+  /** Muda quando os pedidos à espera deixam de ser os mesmos. */
+  versao = 0;
+  /** A app que se ligou não sabe gravar todos os pedidos. */
+  appAntiga = false;
 
   constructor(private readonly cofre: Cofre) {
     const texto = cofre.lerSegredo();
@@ -70,29 +74,34 @@ export class Emparelhamento {
     this.guardar({ telemovel: null });
   }
 
-  acrescentar(registo: Registo): void {
-    const novo = { ...registo, id: randomUUID() } as RegistoRemoto;
-    this.guardar({ fila: [...this.guardado.fila, { registo: novo, entregue: false, resultado: null }] });
+  /** `registo` já foi experimentado na vista, por isso ela não tem de ser refeita. */
+  acrescentar(registo: RegistoRemoto): void {
+    this.guardar({ fila: [...this.guardado.fila, { registo, entregue: false, resultado: null }] });
   }
 
   cancelar(id: string): void {
     this.guardar({ fila: this.guardado.fila.filter((f) => f.registo.id !== id || f.entregue) });
+    this.versao++;
   }
 
   /** Regista as respostas do telemóvel e devolve o que ainda falta entrar. */
-  sincronizar(resultados: Resultado[]): { registos: RegistoRemoto[]; mudou: boolean } {
-    let mudou = false;
+  sincronizar(resultados: Resultado[], versaoDaApp?: number): { registos: RegistoRemoto[]; mudou: boolean } {
+    const antiga = versaoDaApp !== VERSAO_REMOTO;
+    let mudou = antiga !== this.appAntiga;
+    this.appAntiga = antiga;
     const fila = this.guardado.fila.map((f) => {
       if (f.resultado) return f;
       const resposta = resultados.find((r) => r.id === f.registo.id);
-      if (!resposta && f.entregue) return f;
+      if (!resposta && (f.entregue || antiga)) return f;
       mudou = true;
+      if (resposta?.erro) this.versao++;
       return { ...f, entregue: true, resultado: resposta ? { erro: resposta.erro, em: Date.now() } : null };
     });
     if (mudou) {
       const antigos = fila.filter((f) => f.resultado).slice(0, -RESPONDIDOS);
       this.guardar({ fila: fila.filter((f) => !antigos.includes(f)) });
     }
+    if (antiga) return { registos: [], mudou };
     return { registos: fila.filter((f) => !f.resultado).map((f) => f.registo), mudou };
   }
 
@@ -102,7 +111,3 @@ export class Emparelhamento {
     this.guardado = novo;
   }
 }
-
-type SemId<T> = T extends unknown ? Omit<T, 'id'> : never;
-/** Um registo como sai do formulário. */
-export type Registo = SemId<RegistoRemoto>;

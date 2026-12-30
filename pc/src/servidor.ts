@@ -1,13 +1,28 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { formatarDataHora, type Bd, type Destino, type Pedido, type Resultado } from 'nucleo';
+import {
+  ErroExcesso,
+  acaoDaRef,
+  criarFila,
+  dividaDaRef,
+  formatarDataHora,
+  lerDetalhe,
+  type Bd,
+  type Destino,
+  type Pedida,
+  type Pedido,
+  type RegistoRemoto,
+  type Resultado,
+} from 'nucleo';
 import { abrirEmMemoria, type BdMemoria } from './bdMemoria';
 import { CLIENTE } from './cliente';
 import { Cofre, SENHA_MINIMA, SenhaErrada, dataDaCopia, existeCofre } from './cofre';
 import { exportarCsv, type Tabela } from './csv';
 import { Emparelhamento } from './emparelhamento';
 import { ESTILO } from './estilo';
+import { barraDaFila, listaDaFila } from './fila';
+import { FORMULARIOS, NaoExiste, detalheDaDivida, pedirParaApagar, type Contexto, type Escrito } from './formularios';
 import { html, type Html } from './html';
 import {
   lerFiltro,
@@ -23,7 +38,7 @@ import {
 } from './paginas';
 import { Recetor, lerCorpo } from './recetor';
 import { listarPlacas } from './rede';
-import { lerRegisto, lerTipo, paginaRegistar } from './registar';
+import { Vista, lerRef } from './vista';
 
 const COOKIE = 'carteira';
 
@@ -53,6 +68,9 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   /** A última coisa que se fez à mão com o telemóvel. */
   let ultima: string | null = null;
   let mudancas = 0;
+  let vista: { chave: string; dados: Vista } | null = null;
+  /** As páginas e as cópias que chegam usam os mesmos dados em memória, uma de cada vez. */
+  const umDeCadaVez = criarFila();
 
   /** Se o telemóvel emparelhado ainda sabe onde está este computador. */
   const emparelhado = (): EstadoLigacao['emparelhado'] => {
@@ -83,13 +101,13 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       return par!.criarChave(endereco, portaAtual);
     }
     if (pedido === 'sincronizar') {
-      const { resultados } = JSON.parse(dados.toString()) as { resultados: Resultado[] };
-      const { registos, mudou } = par!.sincronizar(resultados);
+      const { resultados, versao } = JSON.parse(dados.toString()) as { resultados: Resultado[]; versao?: number };
+      const { registos, mudou } = par!.sincronizar(resultados, versao);
       if (mudou) mudancas++;
       return Buffer.from(JSON.stringify({ registos }));
     }
     if (pedido !== 'repor') {
-      await guardar(dados, pedido === 'atualizar');
+      await umDeCadaVez(() => guardar(dados, pedido === 'atualizar'));
       mudancas++;
       if (pedido === 'enviar') {
         escolhida = null;
@@ -143,6 +161,25 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     return aberta!.bd;
   };
 
+  /** A cópia mais recente, com o que ainda está à espera do telemóvel. */
+  const abrirVista = async (nome: string): Promise<Vista> => {
+    const chave = `${nome}/${par!.versao}`;
+    if (vista?.chave !== chave) {
+      const dados = await Vista.abrir(cofre!.abrir(nome), par!.fila);
+      vista?.dados.bd.fechar();
+      vista = { chave, dados };
+    }
+    return vista!.dados;
+  };
+
+  /** Experimenta o pedido aqui e, se der certo, põe-no à espera do telemóvel. */
+  const pedirAoTelemovel = async (dados: Vista, pedida: Pedida) => {
+    const registo: RegistoRemoto = { ...pedida, id: randomUUID(), data: Date.now() };
+    await dados.fazer(registo);
+    par!.acrescentar(registo);
+    mudancas++;
+  };
+
   const entrar = async (p: URLSearchParams): Promise<string | null> => {
     const senha = p.get('senha') ?? '';
     if (cofre) return cofre.eEsta(senha) ? null : 'A palavra-passe está errada.';
@@ -190,25 +227,67 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     const autorizado = (pedido.headers.cookie ?? '').split('; ').includes(`${COOKIE}=${sessao}`);
     if (!cofre || !par || !autorizado) return enviar(resposta, 200, paginaEntrada(modo, pasta));
 
-    const copias = cofre.listar();
-    const registar = async (escrito?: { campos: URLSearchParams; erro: string }) => {
-      if (!copias[0]) return ir(resposta, '/ligar');
-      const conteudo = await paginaRegistar(await abrirCopia(copias[0]), lerTipo(url.searchParams), par!, escrito);
-      const cabecalho = { atual: 'registar', dados: dataDaCopia(copias[0]), estado: estado() } as const;
-      return enviar(resposta, escrito ? 400 : 200, moldura('Registar', conteudo, cabecalho));
-    };
+    if (url.pathname === '/estado') {
+      return enviar(resposta, 200, JSON.stringify({ estado: estado() }), 'application/json');
+    }
+    return umDeCadaVez(() => mostrarPagina(pedido.method === 'POST' ? campos : null, url, resposta, cofre!, par!));
+  }
 
-    if (pedido.method === 'POST') {
-      if (url.pathname === '/registar') {
-        const registo = lerRegisto(campos, Date.now());
-        if (typeof registo === 'string') return registar({ campos, erro: registo });
-        par.acrescentar(registo);
-        mudancas++;
-        return ir(resposta, `/registar?tipo=${registo.tipo}`);
+  async function mostrarPagina(
+    campos: URLSearchParams | null,
+    url: URL,
+    resposta: ServerResponse,
+    cofre: Cofre,
+    par: Emparelhamento,
+  ): Promise<void> {
+    const copias = cofre.listar();
+    const [recente] = copias;
+    const formulario = Object.hasOwn(FORMULARIOS, url.pathname) ? FORMULARIOS[url.pathname] : undefined;
+    // Uma cópia antiga é só para ver.
+    if (formulario && !url.searchParams.has('copia')) {
+      if (!recente) return ir(resposta, '/ligar');
+      const dados = await abrirVista(recente);
+      const contexto: Contexto = { bd: dados.bd, marcas: await dados.marcas(par.fila), url: url.searchParams };
+      const { titulo, separador: atual } = formulario;
+      const mostrar = async (escrito?: Escrito) => {
+        const pagina = await formulario.pagina(contexto, escrito);
+        const conteudo = atual === 'registar' ? html`${pagina} ${listaDaFila(par, dados)}` : pagina;
+        const barra = atual === 'registar' ? undefined : barraDaFila(par, dados);
+        const cabecalho = { atual, dados: dataDaCopia(recente), estado: estado(), barra };
+        return enviar(resposta, escrito?.erro ? 400 : 200, moldura(titulo, conteudo, cabecalho));
+      };
+      try {
+        if (!campos) return await mostrar();
+        if (campos.has('calcular')) return await mostrar({ campos });
+        try {
+          await pedirAoTelemovel(dados, await formulario.ler(contexto, campos));
+        } catch (e) {
+          if (e instanceof NaoExiste) throw e;
+          return await mostrar({ campos, erro: e instanceof Error ? e.message : String(e), excesso: e instanceof ErroExcesso });
+        }
+        return ir(resposta, formulario.depois(contexto));
+      } catch (e) {
+        if (!(e instanceof NaoExiste)) throw e;
+        const conteudo = html`<h1>${e.message}</h1><p><a href="/${atual}">Voltar</a></p>`;
+        return enviar(resposta, 404, moldura(titulo, conteudo, { atual, estado: estado(), barra: barraDaFila(par, dados) }));
       }
+    }
+
+    if (campos) {
       if (url.pathname === '/cancelar') {
         par.cancelar(campos.get('id') ?? '');
-        return ir(resposta, `/registar?tipo=${lerTipo(url.searchParams)}`);
+        mudancas++;
+        return ir(resposta, '/registar');
+      }
+      if (url.pathname === '/desfazer' && recente) {
+        const dados = await abrirVista(recente);
+        const ref = campos.get('id') ?? '';
+        const id = await acaoDaRef(dados.bd, ref);
+        const registo = id === null ? null : await lerDetalhe(dados.bd, id);
+        // Se já houver outros registos agarrados a este, a página dele explica o que se perde.
+        if (registo && registo.levaConsigo === 0) await pedirAoTelemovel(dados, pedirParaApagar(registo, ref));
+        else return ir(resposta, `/registo?id=${encodeURIComponent(ref)}`);
+        return ir(resposta, '/registar');
       }
       if (url.pathname === '/desemparelhar') {
         par.desemparelhar();
@@ -217,9 +296,6 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       if (url.pathname === '/placa') await ligar(campos.get('endereco') || undefined);
       if (url.pathname === '/para-repor' && cofre.listar().includes(campos.get('copia') ?? '')) escolhida = campos.get('copia');
       return ir(resposta, '/ligar');
-    }
-    if (url.pathname === '/estado') {
-      return enviar(resposta, 200, JSON.stringify({ estado: estado() }), 'application/json');
     }
     if (url.pathname === '/ligar') {
       const pagina = await paginaLigar({
@@ -231,26 +307,34 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
         ultima,
         paraRepor: paraRepor(),
       });
-      return enviar(resposta, 200, moldura('Telemóvel', pagina, { atual: 'ligar', estado: estado() }));
+      return enviar(resposta, 200, moldura('Telemóvel', pagina, { atual: 'ligar', estado: estado(), vivo: true }));
     }
-    if (url.pathname === '/registar') return registar();
-
     const nome = url.searchParams.get('copia') ?? copias[0];
     if (!nome || !copias.includes(nome)) return ir(resposta, '/ligar');
     const antiga = nome === copias[0] ? undefined : nome;
     const sufixo = antiga ? `?copia=${encodeURIComponent(antiga)}` : '';
-    const mostrar = (titulo: string, atual: Separador, conteudo: Html) =>
-      enviar(resposta, 200, moldura(titulo, conteudo, { atual, copia: antiga, dados: dataDaCopia(nome), estado: estado() }));
+    const deLeitura = url.pathname.startsWith('/csv/') || url.pathname === '/copias';
+    const dados = antiga ? null : await abrirVista(nome);
+    const bd = dados?.bd ?? (await abrirCopia(nome));
+    const marcas = dados && !deLeitura ? await dados.marcas(par.fila) : undefined;
+    const mostrar = (titulo: string, atual: Separador, conteudo: Html, vivo = !antiga) => {
+      const cabecalho = { atual, copia: antiga, dados: dataDaCopia(nome), estado: estado(), vivo, barra: dados ? barraDaFila(par, dados) : undefined };
+      return enviar(resposta, 200, moldura(titulo, conteudo, cabecalho));
+    };
 
     switch (url.pathname) {
       case '/':
         return ir(resposta, '/carteira');
       case '/carteira':
-        return mostrar('Carteira', 'carteira', await paginaCarteira(await abrirCopia(nome), sufixo));
+        return mostrar('Carteira', 'carteira', await paginaCarteira(bd, sufixo, marcas));
       case '/dividas':
-        return mostrar('Dívidas', 'dividas', await paginaDividas(await abrirCopia(nome), sufixo));
+        return mostrar('Dívidas', 'dividas', await paginaDividas(bd, sufixo, marcas));
+      case '/divida': {
+        const divida = await dividaDaRef(bd, lerRef(url.searchParams.get('id')));
+        return divida ? mostrar('Dívida', 'dividas', await detalheDaDivida(bd, divida)) : ir(resposta, `/dividas${sufixo}`);
+      }
       case '/historico':
-        return mostrar('Histórico', 'historico', await paginaHistorico(await abrirCopia(nome), lerFiltro(url.searchParams), sufixo, antiga));
+        return mostrar('Histórico', 'historico', await paginaHistorico(bd, lerFiltro(url.searchParams), sufixo, antiga, marcas), false);
       case '/copias':
         return mostrar('Cópias', 'copias', paginaCopias(copias, pasta, antiga));
       case '/csv/carteira':
@@ -259,7 +343,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
         const tabela = url.pathname.slice('/csv/'.length) as Tabela;
         const ficheiro = nome.replace('carteira-', `${tabela}-`).replace('.copia', '.csv');
         resposta.setHeader('Content-Disposition', `attachment; filename="${ficheiro}"`);
-        return enviar(resposta, 200, await exportarCsv(await abrirCopia(nome), tabela), 'text/csv');
+        return enviar(resposta, 200, await exportarCsv(bd, tabela), 'text/csv');
       }
       default:
         return enviar(resposta, 404, moldura('Não existe', html`<h1>Esta página não existe</h1><p><a href="/">Voltar ao início</a></p>`));
@@ -275,6 +359,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       servidor.close();
       servidor.closeAllConnections();
       aberta?.bd.fechar();
+      vista?.dados.bd.fechar();
     },
   };
   return programa;

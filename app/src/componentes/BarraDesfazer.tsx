@@ -11,11 +11,13 @@ export function BarraDesfazer() {
   return (
     <View accessibilityLiveRegion="polite" style={[estilos.barra, { backgroundColor: cores.texto }]}>
       <Texto style={{ flex: 1, color: cores.fundo }}>{gravada.texto}</Texto>
-      <Pressable accessibilityRole="button" onPress={desfazerGravada} style={estilos.botao}>
-        <Texto forte style={{ color: cores.fundo, textDecorationLine: 'underline' }}>
-          Desfazer
-        </Texto>
-      </Pressable>
+      {gravada.acaoIds.length > 0 && (
+        <Pressable accessibilityRole="button" onPress={desfazerGravada} style={estilos.botao}>
+          <Texto forte style={{ color: cores.fundo, textDecorationLine: 'underline' }}>
+            Desfazer
+          </Texto>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -24,6 +26,7 @@ const estilos = StyleSheet.create({
   barra: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 56,
     marginHorizontal: 12,
     marginBottom: 10,
     paddingLeft: 18,

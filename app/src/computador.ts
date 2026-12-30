@@ -2,6 +2,7 @@ import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } fro
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { fetch } from 'expo/fetch';
 import {
+  VERSAO_REMOTO,
   contextoDaResposta,
   contextoDoPedido,
   emHexadecimal,
@@ -35,9 +36,9 @@ export function esquecerComputador(): Promise<void> {
   return deleteItemAsync(GUARDADO);
 }
 
-/** Leva os resultados dos registos já tratados e traz os que faltam gravar. */
+/** Leva os resultados dos pedidos já tratados e traz os que faltam gravar. */
 export async function sincronizar(destino: Destino, resultados: Resultado[]): Promise<RegistoRemoto[]> {
-  const resposta = await pedir(destino, 'sincronizar', bytes(JSON.stringify({ resultados })), TEMPO_CURTO);
+  const resposta = await pedir(destino, 'sincronizar', bytes(JSON.stringify({ resultados, versao: VERSAO_REMOTO })), TEMPO_CURTO);
   return (JSON.parse(new TextDecoder().decode(resposta)) as { registos: RegistoRemoto[] }).registos;
 }
 

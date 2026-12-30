@@ -111,3 +111,30 @@ export function problemaDaTroca(direcao: Direcao, valor: Centimos, troca: Troca,
   if (!saoValidas(somar(carteira, troca.entra))) return 'Ficavas com notas ou moedas a mais para a app contar.';
   return null;
 }
+
+const OUTRO_LADO = { sai: 'entra', entra: 'sai' } as const;
+
+/**
+ * Uma troca com outras quantidades num dos lados. Mudar o que se entrega ou
+ * recebe refaz o troco; mudar o troco não mexe no resto.
+ */
+export function corrigirTroca(
+  direcao: Direcao,
+  valor: Centimos,
+  troca: Troca,
+  lado: Direcao,
+  quantidades: Quantidades,
+  carteira: Quantidades,
+): Troca {
+  const nova = { ...troca, [lado]: quantidades };
+  if (lado === direcao) nova[OUTRO_LADO[direcao]] = sugerirTroco(direcao, valor, quantidades, carteira);
+  return nova;
+}
+
+/** "Entregas 5,00 € e recebes 1,60 € de troco". */
+export function descreverTroca(direcao: Direcao, troca: Troca): string {
+  const passa = formatarEuros(total(troca[direcao]));
+  const troco = total(troca[OUTRO_LADO[direcao]]);
+  if (direcao === 'sai') return troco ? `Entregas ${passa} e recebes ${formatarEuros(troco)} de troco` : `Entregas ${passa} certos`;
+  return troco ? `Recebes ${passa} e dás ${formatarEuros(troco)} de troco` : `Recebes ${passa} certos`;
+}

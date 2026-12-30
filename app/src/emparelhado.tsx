@@ -44,21 +44,28 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
     // Numa app acabada de instalar ficam à espera: se entrassem já, repor os dados a seguir apagava-os.
     if (registos.length === 0 || (await contarMudancas(bd)) === null) return;
 
-    const gravados: number[] = [];
+    const criadas: number[] = [];
+    let gravados = 0;
+    let alteracoes = 0;
     const recusados: string[] = [];
     for (const registo of registos) {
       let erro: string | null = null;
       try {
-        const acaoId = await gravarRemoto(bd, registo, Date.now());
-        if (acaoId !== null) gravados.push(acaoId);
+        const gravado = await gravarRemoto(bd, registo, Date.now());
+        if (gravado) gravados++;
+        if (gravado?.acaoId) criadas.push(gravado.acaoId);
+        else if (gravado) alteracoes++;
       } catch (e) {
         erro = mensagemDeErro(e);
         recusados.push(`${descreverRemoto(registo)}: ${erro}`);
       }
       respostas.current.push({ id: registo.id, erro });
     }
-    if (gravados.length > 0) {
-      avisarGravada(gravados.length === 1 ? 'Entrou 1 registo do computador' : `Entraram ${gravados.length} registos do computador`, ...gravados);
+    if (gravados > 0) {
+      const [um, varios] = alteracoes > 0 ? ['alteração', 'alterações'] : ['registo', 'registos'];
+      const texto = gravados === 1 ? `Entrou 1 ${um} do computador` : `Entraram ${gravados} ${varios} do computador`;
+      // Alterar e apagar não se desfazem, por isso só se oferece quando são todos registos novos.
+      avisarGravada(texto, ...(alteracoes > 0 ? [] : criadas));
     }
     if (recusados.length > 0) {
       const texto = recusados.join('\n\n');

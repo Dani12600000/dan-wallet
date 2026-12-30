@@ -6,6 +6,7 @@ import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   MIGRACOES,
+  VERSAO_REMOTO,
   contextoDaResposta,
   contextoDoPedido,
   criarConta,
@@ -13,6 +14,7 @@ import {
   escreverQr,
   gravarMovimento,
   gravarRecontagem,
+  gravarRemoto,
   lerCarteira,
   lerQr,
   registarPagamento,
@@ -181,8 +183,8 @@ describe('programa', () => {
     const contexto = contextoDaResposta(pedido, corpo.subarray(0, 12));
     return { estado: r.status, dados: decifrar(Buffer.from(d.chave, 'hex'), resposta, contexto), corpo };
   };
-  const sincronizar = async (d: Destino, resultados: Resultado[] = []) =>
-    (JSON.parse((await telemovel(d, 'sincronizar', Buffer.from(JSON.stringify({ resultados })))).dados.toString()) as { registos: RegistoRemoto[] }).registos;
+  const sincronizar = async (d: Destino, resultados: Resultado[] = [], versao: number | undefined = VERSAO_REMOTO) =>
+    (JSON.parse((await telemovel(d, 'sincronizar', Buffer.from(JSON.stringify({ resultados, versao })))).dados.toString()) as { registos: RegistoRemoto[] }).registos;
   /** Entra, lê o QR e fica com a chave definitiva. */
   const emparelhar = async (): Promise<Destino> => {
     if (!cookie) await entrar();
@@ -345,6 +347,147 @@ describe('programa', () => {
     pagina = await texto('/registar');
     expect(pagina).toContain('Entrou às');
     expect(pagina).toContain('Não entrou: Só havia');
+  });
+
+  describe('fazer no computador', () => {
+    /** Os campos escondidos e o que mais já vier preenchido na página. */
+    const campo = (pagina: string, nome: string) => new RegExp(`name="${nome}"[^>]*? value="([^"]*)"`).exec(pagina)?.[1] ?? '';
+    const enderecos = (pagina: string, de: string) => [...pagina.matchAll(new RegExp(`href="(/${de}\\?id=[^"]+)"`, 'g'))].map((m) => m[1]!);
+    const gravar = async (caminho: string, campos: Record<string, string>) => {
+      const r = await pedir(caminho, campos);
+      expect(r.status, r.status === 400 ? await r.text() : '').toBe(303);
+    };
+    let d: Destino;
+    beforeEach(async () => {
+      d = await emparelhar();
+      await telemovel(d, 'enviar', await exemplo());
+    });
+
+    it('propõe as notas, deixa corrigi-las e só envia as que foram escolhidas', async () => {
+      const calcular = async (campos: Record<string, string>) =>
+        (await (await pedir('/registar?tipo=gasto', { valor: '15', calcular: '1', ...campos })).text()).replaceAll('\u00a0', ' ');
+      const proposta = await calcular({});
+      expect(proposta).toContain('Entregas 20,00 € e recebes 5,00 € de troco');
+      const notas_de = campo(proposta, 'notas_de');
+      // Entregar duas notas de 20 € refaz o troco.
+      expect(await calcular({ notas_de, mudou: 'sai_2000', sai_2000: '2', entra_500: '1' })).toContain('Entregas 40,00 € e recebes 25,00 € de troco');
+      const errado = { notas_de, corrigidas: notas_de, sai_2000: '1', entra_200: '2' };
+      expect(await calcular(errado)).toContain('Há 1,00 € a mais');
+      expect((await pedir('/registar?tipo=gasto', { valor: '15', ...errado })).status).toBe(400);
+
+      await gravar('/registar?tipo=gasto', { valor: '15' });
+      await gravar('/registar?tipo=gasto', { valor: '15', ...errado, entra_200: '2', entra_100: '1' });
+      expect(await texto('/carteira')).toContain('31,00 €');
+      const pedidos = await sincronizar(d);
+      expect(pedidos[0]).not.toHaveProperty('troca');
+      expect(pedidos[1]).toMatchObject({ troca: { sai: { 2000: 1 }, entra: { 200: 2, 100: 1 } } });
+      expect((await pedir('/registar?tipo=gasto', { valor: '500' })).status).toBe(400);
+    });
+
+    it('paga uma dívida, em parte e a mais, e mostra logo como fica', async () => {
+      const [divida] = enderecos(await texto('/dividas'), 'divida');
+      const parte = { falta: '1000', valor: '4', mexe: 'on' };
+      await gravar(`${divida}&fazer=parte`, parte);
+      const pagina = await texto(divida!);
+      expect(pagina).toContain('6,00 €');
+      expect(pagina).toContain('à espera');
+      expect(await texto('/carteira')).toContain('65,00 €');
+      // A página estava aberta desde antes: o que faltava já não é o mesmo.
+      expect(await (await pedir(`${divida}&fazer=parte`, parte)).text()).toContain('mudou no telemóvel');
+
+      const aMais = await pedir(`${divida}&fazer=parte`, { falta: '600', valor: '10' });
+      expect(aMais.status).toBe(400);
+      expect(await aMais.text()).toContain('como dívida ao contrário?');
+      await gravar(`${divida}&fazer=parte`, { falta: '600', valor: '10', excesso: '1' });
+      expect(await texto('/dividas')).toContain('↑ Eu devo: 4,00 €');
+      await gravar(`${divida}&fazer=extra`, { falta: '0', valor: '5', juros: 'on' });
+      expect(await texto(divida!)).toContain('15,00 €');
+    });
+
+    it('reconta a carteira', async () => {
+      const contadas = { tem_2000: '2', tem_50: '2', tem_10: '3' };
+      const calculo = (await (await pedir('/recontar', { ...contadas, calcular: '1' })).text()).replaceAll('\u00a0', ' ');
+      expect(calculo).toContain('−19,70 €');
+      expect(calculo).toContain('menos 1 de');
+      expect(await texto('/carteira')).toContain('61,00 €');
+      await gravar('/recontar', contadas);
+      expect(await texto('/carteira')).toContain('41,30 €');
+      expect((await sincronizar(d))[0]).toMatchObject({ tipo: 'recontagem', contadas: { 2000: 2, 50: 2, 10: 3 }, total: 4130 });
+    });
+
+    it('altera e apaga o que está no histórico, mesmo o que ainda não chegou ao telemóvel', async () => {
+      await gravar('/registar?tipo=gasto', { valor: '20', descricao: 'jantar' });
+      const [gasto] = enderecos(await texto('/historico'), 'registo');
+      const pagina = await texto(gasto!);
+      expect(pagina).toContain('value="jantar"');
+      const visto = campo(pagina, 'visto').replaceAll('&#34;', '"');
+      const dia = campo(pagina, 'dia');
+      await gravar(gasto!, { visto, dia, valor: '40', descricao: 'jantar com o Zé' });
+      expect(await texto('/carteira')).toContain('21,00 €');
+      expect(await texto('/historico')).toContain('jantar com o Zé');
+      expect((await pedir(gasto!, { visto, dia, valor: '20', descricao: '' })).status).toBe(400);
+      expect((await pedir(gasto!, { visto, dia: '2999-01-01', valor: '20', descricao: '' })).status).toBe(400);
+
+      const agora = campo(await texto(gasto!), 'visto').replaceAll('&#34;', '"');
+      await gravar(gasto!, { visto: agora, apagar: '1' });
+      expect(await texto('/carteira')).toContain('61,00 €');
+      expect((await pedir(gasto!)).status).toBe(404);
+
+      // Um telemóvel a sério, com outros números, chega ao mesmo resultado.
+      const telemovelBd = await abrirEmMemoria(await exemplo());
+      await gravarMovimento(telemovelBd, 'entra', { valor: 100, troca: { sai: {}, entra: { 100: 1 } } }, Date.now() - 1000);
+      for (const p of await sincronizar(d)) expect(await gravarRemoto(telemovelBd, p, Date.now())).not.toBeNull();
+      expect(await lerCarteira(telemovelBd)).toEqual({ 2000: 3, 100: 1, 50: 2 });
+    });
+
+    it('desfaz: antes de sair daqui cancela, depois de entrar pede para apagar', async () => {
+      await gravar('/registar?tipo=gasto', { valor: '20' });
+      const id = campo(await texto('/carteira'), 'id');
+      await gravar('/cancelar', { id });
+      expect(await texto('/carteira')).toContain('61,00 €');
+      expect(await sincronizar(d)).toEqual([]);
+
+      await gravar('/registar?tipo=gasto', { valor: '20' });
+      const [pedido] = await sincronizar(d);
+      await sincronizar(d, [{ id: pedido!.id, erro: null }]);
+      expect(await texto('/carteira')).toContain('41,00 €');
+      await gravar('/desfazer', { id: pedido!.id });
+      expect(await texto('/carteira')).toContain('61,00 €');
+      expect(await sincronizar(d)).toMatchObject([{ tipo: 'apagar', acao: pedido!.id }]);
+    });
+
+    it('o que o telemóvel recusa deixa de contar, e o que dependia disso avisa', async () => {
+      await gravar('/registar?tipo=divida', { valor: '20', pessoa: 'Pai', sentido: 'devem_me' });
+      const divida = enderecos(await texto('/dividas'), 'divida').find((e) => !/id=\d+$/.test(e))!;
+      await gravar(`${divida}&fazer=tudo`, { falta: '2000' });
+      const [criar] = await sincronizar(d);
+      await sincronizar(d, [{ id: criar!.id, erro: 'Não deu.' }]);
+      expect(await texto('/dividas')).toContain('↓ Devem-me: 10,00 €');
+      const lista = await texto('/registar');
+      expect(lista).toContain('Não entrou: Não deu.');
+      expect(lista).toContain('Assim não vai entrar: Esta dívida já não existe.');
+    });
+
+    it('uma app antiga não recebe pedidos que não sabe gravar', async () => {
+      await gravar('/registar?tipo=gasto', { valor: '20' });
+      expect(await sincronizar(d, [], 1)).toEqual([]);
+      expect(await texto('/registar')).toContain('Atualiza a app no telemóvel');
+      expect(await sincronizar(d)).toHaveLength(1);
+      expect(await texto('/registar')).not.toContain('Atualiza a app no telemóvel');
+    });
+
+    it('uma cópia antiga é só para ver', async () => {
+      await new Promise((r) => setTimeout(r, 1100));
+      await telemovel(d, 'enviar', await exemplo());
+      const antiga = `copia=${listarCopias(pasta)[1]}`;
+      await gravar('/registar?tipo=gasto', { valor: '20' });
+      expect(await texto(`/carteira?${antiga}`)).toContain('61,00 €');
+      expect(await texto(`/carteira?${antiga}`)).not.toContain('Recontar');
+      expect(await texto(`/historico?${antiga}`)).not.toContain('/registo?');
+      const [divida] = enderecos(await texto(`/dividas?${antiga}`), 'divida');
+      expect(divida).toContain('copia=');
+      expect(await texto(divida!.replace('&#38;', '&'))).not.toContain('O que aconteceu?');
+    });
   });
 
   it('das cópias automáticas fica a última de cada dia, e um telemóvel vazio não a apaga', async () => {

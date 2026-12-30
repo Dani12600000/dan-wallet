@@ -1,28 +1,83 @@
+import type { Quantidades } from './carteira';
 import { formatarEuros, type Centimos } from './dinheiro';
 import type { Sentido } from './dividas';
+import type { Troca } from './troca';
 
-interface Comum {
-  /** Único. É por ele que a app sabe se já o gravou. */
-  id: string;
-  /** Quando foi feito no computador, que pode ser muito antes de chegar à app. */
-  data: number;
+/** Sobe quando há pedidos que uma app mais antiga não sabe gravar. */
+export const VERSAO_REMOTO = 2;
+
+/** Uma ação: o número dela na app ou, se foi feita no computador, o id do pedido que a criou. */
+export type Ref = number | string;
+
+/** O que o dinheiro fez à carteira. */
+interface Carteira<Conta> {
+  conta: Conta;
+  /** Só se foi escolhida à mão. Sem ela, as notas e moedas são as que a app propõe. */
+  troca?: Troca;
+}
+
+/** Null se o dinheiro não passou pela carteira. */
+type TalvezCarteira = Carteira<number | null>;
+
+interface NaDivida {
+  /** A ação que criou a dívida. */
+  divida: Ref;
+  /** O que faltava pagar quando se fez o pedido. Se entretanto mudou, não entra. */
+  falta: Centimos;
+  pessoa: string;
+  sentido: Sentido;
   valor: Centimos;
   descricao: string;
 }
 
-/** Um registo feito no computador, à espera de ser gravado pela app. */
-export type RegistoRemoto =
-  | (Comum & { tipo: 'gasto' | 'recebimento'; conta: number })
-  | (Comum & {
+interface NoRegisto {
+  acao: Ref;
+  /** Como estava o registo quando se fez o pedido (`marcaDoRegisto`). Se entretanto mudou, não entra. */
+  visto: string;
+  /** Para o descrever: "Gastei 3,00 €". */
+  titulo: string;
+}
+
+export interface EdicaoRemota {
+  /** AAAA-MM-DD. A hora fica a que estava. */
+  dia: string;
+  descricao: string;
+  valor?: Centimos;
+  juros?: Centimos;
+  dataLimite?: string | null;
+  troca?: Troca | null;
+  conta?: number;
+  para?: number;
+  contagem?: Quantidades;
+  excessoComoDivida?: boolean;
+}
+
+/** O que se pode pedir à app a partir do computador. */
+export type Pedida =
+  | ({ tipo: 'gasto' | 'recebimento'; valor: Centimos; descricao: string } & Carteira<number>)
+  | ({
       tipo: 'divida';
       sentido: Sentido;
       pessoa: string;
+      valor: Centimos;
+      descricao: string;
       juros: Centimos;
       /** AAAA-MM-DD */
       dataLimite: string | null;
-      /** Null se o dinheiro não passou pela carteira. */
-      conta: number | null;
-    });
+    } & TalvezCarteira)
+  | ({ tipo: 'pagamento' } & NaDivida & TalvezCarteira)
+  | ({ tipo: 'extra'; juros: Centimos } & NaDivida & TalvezCarteira)
+  | { tipo: 'recontagem'; contadas: Quantidades; conta: number; total: Centimos }
+  | ({ tipo: 'alterar'; edicao: EdicaoRemota } & NoRegisto)
+  | ({ tipo: 'apagar'; levaConsigo: number } & NoRegisto);
+
+/** Um pedido feito no computador, à espera de ser gravado pela app. */
+export type RegistoRemoto = Pedida & {
+  /** Único. É por ele que a app sabe se já o gravou. */
+  id: string;
+  /** Quando foi feito no computador, que pode ser muito antes de chegar à app. */
+  data: number;
+};
 
 /** Sem erro, ficou gravado. */
 export interface Resultado {
@@ -30,8 +85,25 @@ export interface Resultado {
   erro: string | null;
 }
 
-export function descreverRemoto(r: RegistoRemoto): string {
-  if (r.tipo !== 'divida') return `${r.tipo === 'gasto' ? 'Gastei' : 'Recebi'} ${formatarEuros(r.valor)}`;
-  const valor = formatarEuros(r.valor + r.juros);
-  return r.sentido === 'devem_me' ? `${r.pessoa} deve-me ${valor}` : `Devo ${valor} a ${r.pessoa}`;
+export function descreverRemoto(r: Pedida): string {
+  switch (r.tipo) {
+    case 'gasto':
+      return `Gastei ${formatarEuros(r.valor)}`;
+    case 'recebimento':
+      return `Recebi ${formatarEuros(r.valor)}`;
+    case 'divida': {
+      const valor = formatarEuros(r.valor + r.juros);
+      return r.sentido === 'devem_me' ? `${r.pessoa} deve-me ${valor}` : `Devo ${valor} a ${r.pessoa}`;
+    }
+    case 'pagamento':
+      return r.sentido === 'devem_me' ? `${r.pessoa} pagou-me ${formatarEuros(r.valor)}` : `Paguei ${formatarEuros(r.valor)} a ${r.pessoa}`;
+    case 'extra':
+      return `Mais ${formatarEuros(r.valor + r.juros)} na dívida de ${r.pessoa}`;
+    case 'recontagem':
+      return `Recontei ${formatarEuros(r.total)}`;
+    case 'alterar':
+      return `Alterar "${r.titulo}"`;
+    case 'apagar':
+      return `Apagar "${r.titulo}"`;
+  }
 }

@@ -8,8 +8,8 @@ import {
   escreverQr,
   filtrarHistorico,
   formatarData,
-  formatarDataHora,
   formatarDia,
+  formatarDataHora,
   formatarDiferenca,
   formatarEuros,
   formatarHora,
@@ -34,7 +34,9 @@ import {
 import { nome } from '../../app/nome.json';
 import { SENHA_MINIMA, dataDaCopia, eAutomatica } from './cofre';
 import { Html, html } from './html';
+import { aEspera, enderecoDo } from './formularios';
 import type { Placa } from './rede';
+import type { Marcas } from './vista';
 
 export type Separador = 'carteira' | 'registar' | 'dividas' | 'historico' | 'copias' | 'ligar';
 
@@ -58,8 +60,6 @@ const TIPOS: Record<FiltroTipo, string> = {
   transferencia: 'Entre contas',
 };
 
-/** As que se atualizam inteiras; as outras têm formulários, e só mudam as partes marcadas. */
-const VIVAS: Separador[] = ['carteira', 'dividas', 'copias', 'ligar'];
 /** Os que não mostram uma cópia, por isso não dependem da que se está a ver. */
 const SEM_COPIA: Separador[] = ['registar', 'ligar'];
 
@@ -71,9 +71,13 @@ export interface Cabecalho {
   dados?: number;
   /** Muda quando há alguma coisa nova para mostrar. */
   estado: string;
+  /** O conteúdo todo se atualiza sozinho. As que têm formulários só atualizam as partes marcadas. */
+  vivo?: boolean;
+  /** O último pedido feito ao telemóvel. */
+  barra?: Html;
 }
 
-export function moldura(titulo: string, corpo: Html, { atual, copia, dados, estado }: Partial<Cabecalho> = {}): string {
+export function moldura(titulo: string, corpo: Html, { atual, copia, dados, estado, vivo, barra }: Partial<Cabecalho> = {}): string {
   const sufixo = copia ? `?copia=${encodeURIComponent(copia)}` : '';
   return html`<!doctype html>
     <html lang="pt-PT">
@@ -98,11 +102,12 @@ export function moldura(titulo: string, corpo: Html, { atual, copia, dados, esta
             <small id="dados" class="suave" data-vivo>${dados !== undefined && `Dados de ${formatarDataHora(dados)}`}</small>
           </div>
         </header>`}
-        <main id="principal" ${VIVAS.includes(atual!) && !copia && 'data-vivo'}>
+        <main id="principal" ${vivo && 'data-vivo'}>
           ${copia &&
           html`<p class="aviso">Estás a ver a cópia de ${formatarDataHora(dataDaCopia(copia))}. <a href="/${atual}">Ver a mais recente</a></p>`}
           ${corpo}
         </main>
+        ${barra}
       </body>
     </html>`.texto;
 }
@@ -188,7 +193,8 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
       }`;
 }
 
-export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
+/** Sem `marcas`, é uma cópia antiga: só para ver. */
+export async function paginaCarteira(bd: Bd, sufixo: string, marcas?: Marcas): Promise<Html> {
   const [quantidades, contas, totais] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
   const { total, notas, moedas } = resumir(quantidades);
   return html`<h1>Na carteira</h1>
@@ -206,6 +212,7 @@ export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
             <tr><td>Moedas</td><td class="num">${moedas.quantidade}</td><td class="num"><strong>${formatarEuros(moedas.valor)}</strong></td></tr>
           </tbody>
         </table>
+        ${marcas && html`<p><a class="botao" href="/recontar">Recontar</a></p>`}
       </section>
       <section>
         ${contas.length > 1 &&
@@ -230,12 +237,12 @@ export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
     ${linkCsv('carteira', sufixo)}`;
 }
 
-export async function paginaDividas(bd: Bd, sufixo: string): Promise<Html> {
+export async function paginaDividas(bd: Bd, sufixo: string, marcas?: Marcas): Promise<Html> {
   const [dividas, totais] = await Promise.all([lerDividas(bd), lerTotaisDividas(bd)]);
   const pagas = dividas.filter((d) => d.falta === 0);
   const linhas = async (lista: Divida[]) => {
     if (lista.length === 0) return html`<p class="suave">Nenhuma.</p>`;
-    return html`${await Promise.all(lista.map((d) => linhaDivida(bd, d)))}`;
+    return html`${await Promise.all(lista.map((d) => linhaDivida(bd, d, sufixo, marcas)))}`;
   };
   const coluna = async (sentido: Sentido) =>
     html`<section>
@@ -243,31 +250,21 @@ export async function paginaDividas(bd: Bd, sufixo: string): Promise<Html> {
       ${await linhas(dividas.filter((d) => d.sentido === sentido && d.falta > 0))}
     </section>`;
   return html`<h1>Dívidas</h1>
+    ${marcas && html`<p><a class="botao" href="/registar?tipo=divida">Nova dívida</a></p>`}
     <div class="lado">${await coluna('devem_me')} ${await coluna('eu_devo')}</div>
     ${pagas.length > 0 && html`<h2>Pagas</h2>${await linhas(pagas)}`} ${linkCsv('dividas', sufixo)}`;
 }
 
-async function linhaDivida(bd: Bd, d: Divida): Promise<Html> {
+async function linhaDivida(bd: Bd, d: Divida, sufixo: string, marcas?: Marcas): Promise<Html> {
   const registos = await lerRegistos(bd, d.id);
+  const criou = registos.find((r) => r.tipo === 'inicial')!.acaoId;
   const nota = [d.descricao, `desde ${formatarData(d.criadaEm)}`, d.dataLimite && `até ${formatarDia(d.dataLimite)}`];
-  const nomes = { inicial: 'Valor inicial', extra: 'Valor extra', pagamento: 'Pagamento' };
-  return html`<details id="divida-${d.id}">
-    <summary>
-      <span>${d.pessoa}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></span>
-      <strong>${d.falta === 0 ? 'Paga' : formatarEuros(d.falta)}</strong>
-    </summary>
-    <table>
-      <tbody>
-        ${registos.map(
-          (r) => html`<tr>
-            <td>${formatarDataHora(r.data)}</td>
-            <td>${r.juros ? 'Juros' : nomes[r.tipo]}${r.motivo && !r.juros && ` · ${r.motivo}`}</td>
-            <td class="num">${r.tipo === 'pagamento' ? '−' : '+'}${formatarEuros(r.valor)}</td>
-          </tr>`,
-        )}
-      </tbody>
-    </table>
-  </details>`;
+  const espera = registos.find((r) => marcas?.aEspera.has(r.acaoId));
+  const id = encodeURIComponent(marcas?.ref(criou) ?? criou);
+  return html`<a class="linha" href="/divida?id=${id}${sufixo.replace('?', '&')}">
+    <span>${d.pessoa} ${espera && aEspera(marcas, espera.acaoId)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></span>
+    <strong>${d.falta === 0 ? 'Paga' : formatarEuros(d.falta)}</strong>
+  </a>`;
 }
 
 export function lerFiltro(p: URLSearchParams): Filtro {
@@ -280,7 +277,7 @@ export function lerFiltro(p: URLSearchParams): Filtro {
   };
 }
 
-export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, copia?: string): Promise<Html> {
+export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, copia?: string, marcas?: Marcas): Promise<Html> {
   const [todos, pessoas, contas] = await Promise.all([lerHistorico(bd), lerPessoas(bd), lerContas(bd)]);
   const itens = filtrarHistorico(todos, filtro);
   const filtrado = chaveDoNome(filtro.texto) !== '' || filtro.tipo !== 'tudo' || filtro.pessoaId !== null || !!filtro.contaId;
@@ -326,7 +323,7 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
             return html`<tr>
               <td class="junto">${novoDia && formatarData(i.data)}</td>
               <td class="junto">${formatarHora(i.data)}</td>
-              <td>${tituloDoItem(i)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></td>
+              <td>${marcas ? html`<a href="${enderecoDo(marcas, i.id)}">${tituloDoItem(i)}</a> ${aEspera(marcas, i.id)}` : tituloDoItem(i)}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></td>
               <td class="num">${(i.divida || i.transferencia) && formatarEuros(valorDoItem(i))}</td>
               <td class="num">${i.carteira !== null && formatarDiferenca(i.carteira)}</td>
             </tr>`;

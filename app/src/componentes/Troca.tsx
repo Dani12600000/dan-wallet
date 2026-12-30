@@ -3,12 +3,13 @@ import { View } from 'react-native';
 import {
   DENOMINACOES,
   NOTA_500,
+  corrigirTroca,
+  descreverTroca,
   formatarEuros,
   lerCarteira,
   lerMostrar500,
   problemaDaTroca,
   propor,
-  sugerirTroco,
   total,
   type Bd,
   type Denominacao,
@@ -53,10 +54,7 @@ export function useTroca(direcao: Direcao, valor: number | null, registada?: Reg
 
   const mudar = (lado: Direcao, denominacao: Denominacao, quantidade: number) => {
     if (!dados || !valor) return;
-    const novo: Quantidades = { ...troca[lado], [denominacao]: quantidade };
-    const nova: Troca = { ...troca, [lado]: novo };
-    // Mudar o que se entrega ou recebe refaz o troco. Mudar o troco não mexe no resto.
-    if (lado === direcao) nova[direcao === 'sai' ? 'entra' : 'sai'] = sugerirTroco(direcao, valor, novo, dados.carteira);
+    const nova = corrigirTroca(direcao, valor, troca, lado, { ...troca[lado], [denominacao]: quantidade }, dados.carteira);
     setCorrigida({ valor, troca: nova });
   };
 
@@ -76,11 +74,7 @@ type EstadoTroca = ReturnType<typeof useTroca>;
 
 /** "Entregas 5,00 € e recebes 1,60 € de troco", ou o que falta acertar. */
 export function resumoDaTroca({ direcao, troca, problema }: EstadoTroca): string {
-  if (problema) return problema;
-  const passa = formatarEuros(total(troca[direcao]));
-  const troco = total(troca[direcao === 'sai' ? 'entra' : 'sai']);
-  if (direcao === 'sai') return troco ? `Entregas ${passa} e recebes ${formatarEuros(troco)} de troco` : `Entregas ${passa} certos`;
-  return troco ? `Recebes ${passa} e dás ${formatarEuros(troco)} de troco` : `Recebes ${passa} certos`;
+  return problema ?? descreverTroca(direcao, troca);
 }
 
 export function ListaTroca({ estado }: { estado: EstadoTroca }) {

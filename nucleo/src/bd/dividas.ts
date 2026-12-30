@@ -10,7 +10,7 @@ import {
 } from '../dividas';
 import type { Direcao, Troca } from '../troca';
 import type { Bd } from './bd';
-import { mexerNaCarteira } from './carteira';
+import { mexerNaCarteira, type NaCarteira } from './carteira';
 
 export interface Divida {
   id: number;
@@ -181,7 +181,7 @@ export async function acrescentarExtra(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  opcoes: { motivo?: string; juros?: Centimos; troca?: Troca; conta?: number },
+  opcoes: { motivo?: string; juros?: Centimos } & Partial<NaCarteira>,
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
@@ -190,7 +190,8 @@ export async function acrescentarExtra(
     const acaoId = await inserirAcao(bd, 'divida_extra', opcoes.motivo ?? null, agora);
     await inserirRegisto(bd, dividaId, acaoId, 'extra', valor);
     if (opcoes.juros) await inserirJuros(bd, dividaId, acaoId, opcoes.juros);
-    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(sentido), valor, { troca: opcoes.troca, conta: opcoes.conta });
+    const { troca, conta, antes } = opcoes;
+    if (troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(sentido), valor, { troca, conta, antes });
     return { acaoId, dividaId };
   });
 }
@@ -203,7 +204,7 @@ export async function registarPagamento(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  opcoes: { motivo?: string; excessoComoDivida?: boolean; troca?: Troca; conta?: number },
+  opcoes: { motivo?: string; excessoComoDivida?: boolean } & Partial<NaCarteira>,
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
@@ -220,7 +221,8 @@ export async function registarPagamento(
       await criarContraria(bd, divida, acaoId, excesso);
     }
     // O dinheiro que passou de mãos é o pagamento todo, com o excesso.
-    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, { troca: opcoes.troca, conta: opcoes.conta });
+    const { troca, conta, antes } = opcoes;
+    if (troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, { troca, conta, antes });
     return { acaoId, dividaId };
   });
 }

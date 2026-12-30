@@ -118,6 +118,11 @@ export const MIGRACOES: readonly string[] = [
     data INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   `,
+  // A ação que cada pedido do computador criou, para outros pedidos a poderem alterar.
+  `
+  ALTER TABLE recebido ADD COLUMN acao_id INTEGER;
+  CREATE INDEX recebido_acao ON recebido (acao_id);
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {
