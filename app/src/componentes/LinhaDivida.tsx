@@ -33,7 +33,7 @@ export function LinhaDivida({ divida, titulo }: { divida: Divida; titulo: 'pesso
         <Texto tamanho="titulo" forte>
           {paga ? 'Paga' : formatarEuros(divida.falta)}
         </Texto>
-        <EtiquetaSentido sentido={divida.sentido} pessoa />
+        <EtiquetaSentido sentido={divida.sentido} pessoa paga={paga} />
       </View>
     </Pressable>
   );

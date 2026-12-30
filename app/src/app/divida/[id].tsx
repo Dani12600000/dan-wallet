@@ -27,6 +27,7 @@ export default function EcraDivida() {
   if (!divida) return <Aviso titulo="Esta dívida já não existe" texto="Foi desfeita." acao="Voltar" aoTocar={() => router.back()} />;
 
   const paga = divida.falta === 0;
+  const pagou = divida.sentido === 'devem_me' ? 'Pagou' : 'Paguei';
   const escrever = (tipo: 'extra' | 'pagamento') => router.push({ pathname: '/valor', params: { id, tipo } });
   const pagarTudo = () =>
     gravar(async () => {
@@ -49,7 +50,7 @@ export default function EcraDivida() {
         <>
           {!paga && (
             <Botao
-              texto={`${divida.sentido === 'devem_me' ? 'Pagou' : 'Paguei'} tudo (${formatarEuros(divida.falta)})`}
+              texto={`${pagou} tudo (${formatarEuros(divida.falta)})`}
               desativado={aGravar}
               aoTocar={pagarTudo}
             />
@@ -59,14 +60,14 @@ export default function EcraDivida() {
             {paga ? (
               <Botao texto="Voltar" secundario estilo={{ flex: 1 }} aoTocar={() => router.back()} />
             ) : (
-              <Botao texto="Pagou parte" secundario estilo={{ flex: 1 }} aoTocar={() => escrever('pagamento')} />
+              <Botao texto={`${pagou} parte`} secundario estilo={{ flex: 1 }} aoTocar={() => escrever('pagamento')} />
             )}
           </View>
         </>
       }
     >
       <View style={{ paddingVertical: 12, gap: 4 }}>
-        <EtiquetaSentido sentido={divida.sentido} pessoa forte />
+        <EtiquetaSentido sentido={divida.sentido} pessoa forte paga={paga} />
         <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1}>
           {paga ? 'Paga' : formatarEuros(divida.falta)}
         </Texto>

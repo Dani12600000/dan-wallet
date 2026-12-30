@@ -13,10 +13,17 @@ App Android de uso pessoal para o dinheiro físico na carteira e as dívidas com
 npm install
 npm test
 npm run tipos
-powershell -ExecutionPolicy Bypass -File scripts/apk.ps1 -Instalar
+powershell -ExecutionPolicy Bypass -File scripts/apk.ps1 -Real
+powershell -ExecutionPolicy Bypass -File scripts/apk.ps1
 ```
 
-O último precisa do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
+Os dois últimos geram `apk/carteira.apk` (a app a sério) e `apk/carteira-testes.apk` (app separada, com dados próprios). Com `-Instalar`, instalam no telemóvel ligado por cabo. Precisam do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
+
+Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
+
+## Chave de assinatura
+
+A app a sério é assinada com a chave em `%USERPROFILE%\.dan-wallet` (`chave.p12` e `chave.properties`). Nunca entra no Git. Sem ela não é possível atualizar a app instalada, por isso guarda uma cópia da pasta inteira fora deste computador. `scripts/impressao-da-chave.txt` é pública e serve só para confirmar que a chave é a certa.
 
 ## Base de dados
 

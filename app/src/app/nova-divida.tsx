@@ -97,20 +97,24 @@ export default function NovaDivida() {
         placeholder="Nome"
         autoCapitalize="words"
         autoCorrect={false}
-        selectTextOnFocus
       />
       {maisOpcoes ? (
-        <>
-          <Campo nome="Descrição (opcional)" value={descricao} onChangeText={setDescricao} autoFocus />
-          <Campo
-            nome="Data-limite (opcional)"
-            value={limite}
-            onChangeText={(texto) => setLimite(comBarras(texto))}
-            keyboardType="number-pad"
-            placeholder="dia/mês"
-            erro={limiteInvalido ? 'Escreve uma data como 31/12 ou 31/12/2027' : null}
-          />
-        </>
+        // Lado a lado: uma por baixo da outra, a data ficava tapada pelo teclado.
+        <View style={estilos.lado}>
+          <View style={{ flex: 1 }}>
+            <Campo nome="Descrição" value={descricao} onChangeText={setDescricao} autoFocus />
+          </View>
+          <View style={{ width: 150 }}>
+            <Campo
+              nome="Data-limite"
+              value={limite}
+              onChangeText={(texto) => setLimite(comBarras(texto))}
+              keyboardType="number-pad"
+              placeholder="dia/mês"
+              erro={limiteInvalido ? 'Ex.: 31/12' : null}
+            />
+          </View>
+        </View>
       ) : (
         <Botao texto="Juntar descrição ou data-limite" secundario aoTocar={() => setMaisOpcoes(true)} />
       )}

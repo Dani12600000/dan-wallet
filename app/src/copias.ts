@@ -7,11 +7,11 @@ import { abrirCopia, type BdDaApp } from './bd/ligacao';
 /** As cópias feitas antes de cada reposição ficam aqui, dentro da app. */
 const pastaAnteriores = () => new Directory(Paths.document, 'antes-de-repor');
 
-function escrever(pasta: Directory, bytes: Uint8Array): File {
+async function escrever(pasta: Directory, bytes: Uint8Array): Promise<File> {
   pasta.create({ intermediates: true, idempotent: true });
   const ficheiro = new File(pasta, `carteira-${carimbo(Date.now())}.db`);
   ficheiro.create({ overwrite: true });
-  ficheiro.write(bytes);
+  await ficheiro.write(bytes);
   if (ficheiro.size !== bytes.length) throw new Error('A cópia não ficou completa. Vê se tens espaço no telemóvel.');
   return ficheiro;
 }
@@ -20,8 +20,16 @@ function escrever(pasta: Directory, bytes: Uint8Array): File {
 export async function partilharCopia(bd: BdDaApp): Promise<void> {
   const pasta = new Directory(Paths.cache, 'partilhar');
   if (pasta.exists) pasta.delete();
-  const ficheiro = escrever(pasta, await bd.exportar());
-  await shareAsync(ficheiro.uri, { mimeType: 'application/octet-stream', dialogTitle: 'Guardar cópia' });
+  const ficheiro = await escrever(pasta, await bd.exportar());
+  try {
+    await shareAsync(ficheiro.uri, { mimeType: 'application/octet-stream', dialogTitle: 'Guardar cópia' });
+  } catch (e) {
+    // Se o Android fechar o menu à força, a biblioteca fica à espera dele até a app reiniciar.
+    if (String(e).includes('Another share request')) {
+      throw new Error('O menu de partilha do Android ficou preso. Fecha a app por completo, volta a abri-la e tenta outra vez.');
+    }
+    throw e;
+  }
 }
 
 export interface CopiaLida {
@@ -64,7 +72,7 @@ export async function lerCopia(ficheiro: File): Promise<CopiaLida> {
 
 /** Guarda primeiro o estado atual. Se isso falhar, não substitui nada. */
 export async function repor(bd: BdDaApp, { copia }: CopiaLida): Promise<void> {
-  escrever(pastaAnteriores(), await bd.exportar());
+  await escrever(pastaAnteriores(), await bd.exportar());
   await substituirDados(bd, copia);
   await copia.fechar();
 }
