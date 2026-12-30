@@ -1,24 +1,33 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { TAMANHO_IV, contextoDaResposta, contextoDoPedido, type Destino, type Pedido } from 'nucleo';
+import { PEDIDOS, TAMANHO_IV, contextoDaResposta, contextoDoPedido, type Destino, type Pedido } from 'nucleo';
 import { cifrar, decifrar } from './cifra';
 
 const PORTA = 41870;
 const TAMANHO_MAXIMO = 20 * 1024 * 1024;
 
-/** Recebe os dados decifrados e devolve a resposta. Um erro chega ao telemóvel com a sua mensagem. */
-export type Tratar = (pedido: Pedido, dados: Buffer) => Promise<Uint8Array>;
+export interface Dono {
+  /** As chaves aceites para um pedido. O QR só serve para emparelhar. */
+  chaves(pedido: Pedido): Buffer[];
+  /** Recebe os dados decifrados e devolve a resposta. Um erro chega ao telemóvel com a sua mensagem. */
+  tratar(pedido: Pedido, dados: Buffer, chave: Buffer): Promise<Uint8Array>;
+}
 
-/** A única parte que se abre à rede. Sem a chave do QR, não responde a nada. */
+/** A única parte que se abre à rede. Sem uma chave certa, só diz o número da sessão. */
 export class Recetor {
-  private readonly chave = randomBytes(32);
+  private readonly sessao = randomBytes(16).toString('hex');
   /** Os pedidos já vistos, para ninguém repetir um que tenha apanhado na rede. */
   private readonly vistos = new Set<string>();
   private servidor: Server | null = null;
   destino: Destino | null = null;
 
-  constructor(private readonly tratar: Tratar) {}
+  constructor(private readonly dono: Dono) {}
+
+  /** Um QR que já serviu deixa de servir. */
+  mudarQr(): void {
+    if (this.destino) this.destino = { ...this.destino, chave: randomBytes(32).toString('hex') };
+  }
 
   /** Ouve só nesse endereço, e não nas outras redes a que o computador está ligado. */
   async abrir(endereco: string): Promise<void> {
@@ -37,7 +46,7 @@ export class Recetor {
       return ouvir(servidor, endereco, 0);
     });
     this.servidor = servidor;
-    this.destino = { endereco, porta: (servidor.address() as AddressInfo).port, chave: this.chave.toString('hex') };
+    this.destino = { endereco, porta: (servidor.address() as AddressInfo).port, chave: randomBytes(32).toString('hex') };
   }
 
   fechar(): void {
@@ -48,28 +57,37 @@ export class Recetor {
   }
 
   private async responder(pedido: IncomingMessage): Promise<{ estado: number; corpo?: Buffer }> {
-    const tipo = pedido.url === '/enviar' ? 'enviar' : pedido.url === '/repor' ? 'repor' : null;
-    if (pedido.method !== 'POST' || !tipo) return { estado: 403 };
+    const recusado = { estado: 403, corpo: Buffer.from(this.sessao) };
+    const tipo = PEDIDOS.find((p) => pedido.url === `/${p}`);
+    if (pedido.method !== 'POST' || !tipo) return recusado;
     const cifrado = await lerCorpo(pedido, TAMANHO_MAXIMO);
     if (!cifrado) return { estado: 413 };
 
     const iv = cifrado.subarray(0, TAMANHO_IV);
-    let dados: Buffer;
-    try {
-      dados = decifrar(this.chave, cifrado, contextoDoPedido(tipo));
-    } catch {
-      return { estado: 403 };
-    }
+    const aberto = this.abrirPedido(tipo, cifrado);
+    if (!aberto) return recusado;
+    const { chave, dados } = aberto;
     const id = iv.toString('hex');
-    if (this.vistos.has(id)) return { estado: 403 };
+    if (this.vistos.has(id)) return recusado;
     this.vistos.add(id);
 
-    const cifrada = (resposta: Uint8Array) => cifrar(this.chave, resposta, contextoDaResposta(tipo, iv));
+    const cifrada = (resposta: Uint8Array) => cifrar(chave, resposta, contextoDaResposta(tipo, iv));
     try {
-      return { estado: 200, corpo: cifrada(await this.tratar(tipo, dados)) };
+      return { estado: 200, corpo: cifrada(await this.dono.tratar(tipo, dados, chave)) };
     } catch (e) {
       return { estado: 422, corpo: cifrada(Buffer.from(e instanceof Error ? e.message : String(e))) };
     }
+  }
+
+  private abrirPedido(tipo: Pedido, cifrado: Buffer): { chave: Buffer; dados: Buffer } | null {
+    for (const chave of this.dono.chaves(tipo)) {
+      try {
+        return { chave, dados: decifrar(chave, cifrado, contextoDoPedido(tipo, this.sessao)) };
+      } catch {
+        // Não é esta.
+      }
+    }
+    return null;
   }
 }
 

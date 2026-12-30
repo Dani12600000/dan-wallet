@@ -111,6 +111,13 @@ export const MIGRACOES: readonly string[] = [
   CREATE INDEX acao_ordem ON acao (data, id);
   CREATE INDEX acao_conta ON acao (conta_id);
   `,
+  // Os registos feitos no computador que já entraram, para o mesmo nunca entrar duas vezes.
+  `
+  CREATE TABLE recebido (
+    id TEXT PRIMARY KEY,
+    data INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {

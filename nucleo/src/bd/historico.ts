@@ -169,7 +169,7 @@ export async function editarRegisto(bd: Bd, id: number, edicao: Edicao, agora: n
       await refazerAcertos(bd);
       const antes = await lerCarteiraAntes(bd, edicao.data, id);
       try {
-        await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, { troca: edicao.troca, conta }, antes);
+        await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, { troca: edicao.troca, conta, antes });
       } catch (e) {
         if (edicao.data === item.data || !(e instanceof Error)) throw e;
         throw new Error(`Com a data de ${formatarDataHora(edicao.data)}: ${e.message}`);
@@ -251,7 +251,7 @@ async function editarPagamento(bd: Bd, acaoId: number, dividaId: number, valor: 
 }
 
 /** Refaz os acertos das recontagens e confirma que nada ficou negativo nem pago a mais. */
-async function conferir(bd: Bd): Promise<void> {
+export async function conferir(bd: Bd): Promise<void> {
   const negativo = await refazerAcertos(bd);
   if (negativo) {
     const [item] = await lerHistorico(bd, negativo.id);
@@ -294,7 +294,7 @@ async function refazerAcertos(bd: Bd) {
   return negativo;
 }
 
-function lerCarteiraAntes(bd: Bd, data: number, id: number): Promise<Quantidades> {
+export function lerCarteiraAntes(bd: Bd, data: number, id: number): Promise<Quantidades> {
   return lerQuantidades(
     bd,
     `SELECT l.denominacao, SUM(l.diferenca) AS n FROM acao_linha l JOIN acao a ON a.id = l.acao_id

@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { formatarDataHora } from 'nucleo';
+import { formatarDataHora, type Bd, type Destino, type Pedido, type Resultado } from 'nucleo';
 import { abrirEmMemoria, type BdMemoria } from './bdMemoria';
 import { CLIENTE } from './cliente';
-import { Cofre, SENHA_MINIMA, SenhaErrada, dataDaCopia, listarCopias } from './cofre';
+import { Cofre, SENHA_MINIMA, SenhaErrada, dataDaCopia, existeCofre } from './cofre';
 import { exportarCsv, type Tabela } from './csv';
+import { Emparelhamento } from './emparelhamento';
 import { ESTILO } from './estilo';
-import { html } from './html';
+import { html, type Html } from './html';
 import {
   lerFiltro,
   moldura,
@@ -17,9 +18,12 @@ import {
   paginaEntrada,
   paginaHistorico,
   paginaLigar,
+  type EstadoLigacao,
+  type Separador,
 } from './paginas';
 import { Recetor, lerCorpo } from './recetor';
 import { listarPlacas } from './rede';
+import { lerRegisto, lerTipo, paginaRegistar } from './registar';
 
 const COOKIE = 'carteira';
 
@@ -42,32 +46,83 @@ export interface Programa {
 export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   const sessao = randomBytes(32).toString('hex');
   let cofre: Cofre | null = null;
+  let par: Emparelhamento | null = null;
   let aberta: { nome: string; bd: BdMemoria } | null = null;
   let escolhida: string | null = null;
   let problema: string | null = null;
-  let movimentos = { numero: 0, recebida: false, texto: null as string | null };
+  /** A última coisa que se fez à mão com o telemóvel. */
+  let ultima: string | null = null;
+  let mudancas = 0;
 
-  const registar = (recebida: boolean, texto: string) => {
-    movimentos = { numero: movimentos.numero + 1, recebida, texto };
+  /** Se o telemóvel emparelhado ainda sabe onde está este computador. */
+  const emparelhado = (): EstadoLigacao['emparelhado'] => {
+    if (!par?.telemovel) return 'nao';
+    const { destino } = recetor;
+    const { endereco, porta: portaDele } = par.telemovel;
+    return destino && (destino.endereco !== endereco || destino.porta !== portaDele) ? 'mudou' : 'sim';
   };
 
-  const recetor = new Recetor(async (pedido, dados) => {
-    if (pedido === 'enviar') {
-      // Confirma que os dados se abrem antes de os guardar.
-      (await abrirEmMemoria(dados)).fechar();
-      cofre!.guardar(dados, Date.now());
-      escolhida = null;
-      registar(true, `Recebi os dados do telemóvel em ${formatarDataHora(Date.now())}.`);
+  const guardar = async (dados: Buffer, automatica: boolean) => {
+    // Confirma que os dados se abrem antes de os guardar.
+    const nova = await abrirEmMemoria(dados);
+    try {
+      const anterior = cofre!.listar()[0];
+      const nome = cofre!.guardar(dados, Date.now(), automatica);
+      // Só troca a anterior se for a continuação dela: um telemóvel novo ou reposto não a apaga.
+      if (anterior && anterior !== escolhida && (await acoesCriadas(nova)) >= (await acoesCriadas(await abrirCopia(anterior)))) {
+        cofre!.substituir(anterior, nome);
+      }
+    } finally {
+      nova.fechar();
+    }
+  };
+
+  const tratar = async (pedido: Pedido, dados: Buffer): Promise<Uint8Array> => {
+    if (pedido === 'emparelhar') {
+      const { endereco, porta: portaAtual } = recetor.destino as Destino;
+      return par!.criarChave(endereco, portaAtual);
+    }
+    if (pedido === 'sincronizar') {
+      const { resultados } = JSON.parse(dados.toString()) as { resultados: Resultado[] };
+      const { registos, mudou } = par!.sincronizar(resultados);
+      if (mudou) mudancas++;
+      return Buffer.from(JSON.stringify({ registos }));
+    }
+    if (pedido !== 'repor') {
+      await guardar(dados, pedido === 'atualizar');
+      mudancas++;
+      if (pedido === 'enviar') {
+        escolhida = null;
+        ultima = `Recebi os dados do telemóvel em ${formatarDataHora(Date.now())}.`;
+      }
       return new Uint8Array();
     }
     const nome = paraRepor();
     if (!nome) throw new Error('O computador ainda não tem nenhuma cópia.');
     const copia = cofre!.abrir(nome);
-    registar(false, `Enviei para o telemóvel a cópia de ${formatarDataHora(dataDaCopia(nome))}. Confirma no telemóvel.`);
+    ultima = `Enviei para o telemóvel a cópia de ${formatarDataHora(dataDaCopia(nome))}. Confirma no telemóvel.`;
+    mudancas++;
     return copia;
+  };
+
+  const recetor: Recetor = new Recetor({
+    chaves(pedido) {
+      if (pedido !== 'emparelhar') return par!.chaves();
+      // Com um telemóvel já emparelhado, o QR não está à vista e não serve.
+      return emparelhado() === 'sim' ? [] : [Buffer.from(recetor.destino!.chave, 'hex')];
+    },
+    async tratar(pedido, dados, chave) {
+      if (pedido !== 'emparelhar' && par!.usou(chave)) {
+        recetor.mudarQr();
+        ultima = null;
+        mudancas++;
+      }
+      return tratar(pedido, dados);
+    },
   });
 
   const paraRepor = () => escolhida ?? cofre?.listar()[0] ?? null;
+  const estado = () => `${mudancas}-${par?.ligado}`;
 
   const ligar = async (endereco: string | undefined) => {
     try {
@@ -91,7 +146,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   const entrar = async (p: URLSearchParams): Promise<string | null> => {
     const senha = p.get('senha') ?? '';
     if (cofre) return cofre.eEsta(senha) ? null : 'A palavra-passe está errada.';
-    if (listarCopias(pasta).length === 0) {
+    if (!existeCofre(pasta)) {
       if (senha.length < SENHA_MINIMA) return `Usa pelo menos ${SENHA_MINIMA} caracteres.`;
       if (senha !== p.get('repetida')) return 'As duas palavras-passe não são iguais.';
     }
@@ -100,7 +155,11 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     } catch (e) {
       return e instanceof SenhaErrada ? 'A palavra-passe está errada.' : e instanceof Error ? e.message : String(e);
     }
-    await ligar(listarPlacas()[0]?.endereco);
+    par = new Emparelhamento(cofre);
+    const placas = listarPlacas();
+    // De preferência, a mesma onde o telemóvel o vai procurar.
+    const conhecida = placas.find((p) => p.endereco === par!.telemovel?.endereco);
+    await ligar((conhecida ?? placas[0])?.endereco);
     return null;
   };
 
@@ -121,7 +180,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
 
     const corpo = pedido.method === 'POST' ? await lerCorpo(pedido, 10_000) : null;
     const campos = new URLSearchParams(corpo?.toString() ?? '');
-    const modo = cofre || listarCopias(pasta).length > 0 ? 'entrar' : 'criar';
+    const modo = existeCofre(pasta) || cofre ? 'entrar' : 'criar';
     if (pedido.method === 'POST' && url.pathname === '/entrar') {
       const erro = await entrar(campos);
       if (erro) return enviar(resposta, 400, paginaEntrada(modo, pasta, erro));
@@ -129,29 +188,59 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       return ir(resposta, '/');
     }
     const autorizado = (pedido.headers.cookie ?? '').split('; ').includes(`${COOKIE}=${sessao}`);
-    if (!cofre || !autorizado) return enviar(resposta, 200, paginaEntrada(modo, pasta));
+    if (!cofre || !par || !autorizado) return enviar(resposta, 200, paginaEntrada(modo, pasta));
+
+    const copias = cofre.listar();
+    const registar = async (escrito?: { campos: URLSearchParams; erro: string }) => {
+      if (!copias[0]) return ir(resposta, '/ligar');
+      const conteudo = await paginaRegistar(await abrirCopia(copias[0]), lerTipo(url.searchParams), par!, escrito);
+      const cabecalho = { atual: 'registar', dados: dataDaCopia(copias[0]), estado: estado() } as const;
+      return enviar(resposta, escrito ? 400 : 200, moldura('Registar', conteudo, cabecalho));
+    };
 
     if (pedido.method === 'POST') {
+      if (url.pathname === '/registar') {
+        const registo = lerRegisto(campos, Date.now());
+        if (typeof registo === 'string') return registar({ campos, erro: registo });
+        par.acrescentar(registo);
+        mudancas++;
+        return ir(resposta, `/registar?tipo=${registo.tipo}`);
+      }
+      if (url.pathname === '/cancelar') {
+        par.cancelar(campos.get('id') ?? '');
+        return ir(resposta, `/registar?tipo=${lerTipo(url.searchParams)}`);
+      }
+      if (url.pathname === '/desemparelhar') {
+        par.desemparelhar();
+        ultima = null;
+      }
       if (url.pathname === '/placa') await ligar(campos.get('endereco') || undefined);
       if (url.pathname === '/para-repor' && cofre.listar().includes(campos.get('copia') ?? '')) escolhida = campos.get('copia');
       return ir(resposta, '/ligar');
     }
     if (url.pathname === '/estado') {
-      return enviar(resposta, 200, JSON.stringify(movimentos), 'application/json');
+      return enviar(resposta, 200, JSON.stringify({ estado: estado() }), 'application/json');
     }
     if (url.pathname === '/ligar') {
-      const { numero, texto } = movimentos;
-      const pagina = { destino: recetor.destino, placas: listarPlacas(), problema, numero, ultima: texto, paraRepor: paraRepor() };
-      return enviar(resposta, 200, await paginaLigar(pagina));
+      const pagina = await paginaLigar({
+        destino: recetor.destino,
+        emparelhado: emparelhado(),
+        ligado: par.ligado,
+        placas: listarPlacas(),
+        problema,
+        ultima,
+        paraRepor: paraRepor(),
+      });
+      return enviar(resposta, 200, moldura('Telemóvel', pagina, { atual: 'ligar', estado: estado() }));
     }
+    if (url.pathname === '/registar') return registar();
 
-    const copias = cofre.listar();
     const nome = url.searchParams.get('copia') ?? copias[0];
     if (!nome || !copias.includes(nome)) return ir(resposta, '/ligar');
     const antiga = nome === copias[0] ? undefined : nome;
     const sufixo = antiga ? `?copia=${encodeURIComponent(antiga)}` : '';
-    const mostrar = (titulo: string, atual: Parameters<typeof moldura>[2], conteudo: Parameters<typeof moldura>[1]) =>
-      enviar(resposta, 200, moldura(titulo, conteudo, atual, antiga, dataDaCopia(nome)));
+    const mostrar = (titulo: string, atual: Separador, conteudo: Html) =>
+      enviar(resposta, 200, moldura(titulo, conteudo, { atual, copia: antiga, dados: dataDaCopia(nome), estado: estado() }));
 
     switch (url.pathname) {
       case '/':
@@ -189,6 +278,12 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     },
   };
   return programa;
+}
+
+/** Quantas ações já se criaram, mesmo as apagadas. Nunca diminui no mesmo telemóvel. */
+async function acoesCriadas(bd: Bd): Promise<number> {
+  const [linha] = await bd.ler<{ seq: number }>("SELECT seq FROM sqlite_sequence WHERE name = 'acao'");
+  return linha?.seq ?? 0;
 }
 
 function enviar(resposta: ServerResponse, estado: number, corpo: string, tipo = 'text/html'): void {

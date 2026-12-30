@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { FornecedorBd } from '../bd/contexto';
 import { Bloqueio } from '../componentes/Bloqueio';
+import { FornecedorComputador } from '../emparelhado';
 import { useCores } from '../tema';
 
 export default function Raiz() {
@@ -10,7 +11,9 @@ export default function Raiz() {
     <FornecedorBd>
       <StatusBar style="auto" />
       <Bloqueio>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: cores.fundo } }} />
+        <FornecedorComputador>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: cores.fundo } }} />
+        </FornecedorComputador>
       </Bloqueio>
     </FornecedorBd>
   );

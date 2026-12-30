@@ -19,10 +19,12 @@ import {
   type Bd,
   type Destino,
   type Pedido,
+  type RegistoRemoto,
+  type Resultado,
 } from 'nucleo';
 import { abrirEmMemoria } from '../src/bdMemoria';
 import { cifrar, decifrar } from '../src/cifra';
-import { Cofre } from '../src/cofre';
+import { Cofre, listarCopias } from '../src/cofre';
 import { exportarCsv } from '../src/csv';
 import { html } from '../src/html';
 import { lerFiltro, paginaCarteira, paginaHistorico } from '../src/paginas';
@@ -168,13 +170,28 @@ describe('programa', () => {
   };
   const enviarBytes = ({ endereco, porta }: Destino, pedido: string, corpo: Buffer) =>
     fetch(`http://${endereco}:${porta}/${pedido}`, { method: 'POST', body: new Uint8Array(corpo) });
+  const lerSessao = async (d: Destino) => (await enviarBytes(d, 'sincronizar', Buffer.alloc(0))).text();
+  const cifrarPedido = async (d: Destino, pedido: Pedido, dados: Uint8Array = new Uint8Array(), contexto: Pedido = pedido) =>
+    cifrar(Buffer.from(d.chave, 'hex'), dados, contextoDoPedido(contexto, await lerSessao(d)));
   const telemovel = async (d: Destino, pedido: Pedido, dados: Uint8Array = new Uint8Array()) => {
-    const chave = Buffer.from(d.chave, 'hex');
-    const corpo = cifrar(chave, dados, contextoDoPedido(pedido));
+    const corpo = await cifrarPedido(d, pedido, dados);
     const r = await enviarBytes(d, pedido, corpo);
     const resposta = Buffer.from(await r.arrayBuffer());
-    return { estado: r.status, dados: decifrar(chave, resposta, contextoDaResposta(pedido, corpo.subarray(0, 12))), corpo };
+    if (r.status === 403) return { estado: 403, dados: resposta, corpo };
+    const contexto = contextoDaResposta(pedido, corpo.subarray(0, 12));
+    return { estado: r.status, dados: decifrar(Buffer.from(d.chave, 'hex'), resposta, contexto), corpo };
   };
+  const sincronizar = async (d: Destino, resultados: Resultado[] = []) =>
+    (JSON.parse((await telemovel(d, 'sincronizar', Buffer.from(JSON.stringify({ resultados })))).dados.toString()) as { registos: RegistoRemoto[] }).registos;
+  /** Entra, lê o QR e fica com a chave definitiva. */
+  const emparelhar = async (): Promise<Destino> => {
+    if (!cookie) await entrar();
+    const qr = await ligar();
+    const d = { ...qr, chave: (await telemovel(qr, 'emparelhar')).dados.toString('hex') };
+    await sincronizar(d);
+    return d;
+  };
+  const texto = async (caminho: string) => (await (await pedir(caminho)).text()).replaceAll('\u00a0', ' ');
 
   it('não mostra nada nem se abre à rede sem a palavra-passe', async () => {
     expect(programa.recetor.destino).toBeNull();
@@ -202,11 +219,9 @@ describe('programa', () => {
   });
 
   it('envia, mostra, exporta e repõe exatamente os mesmos dados', async () => {
-    await entrar();
-    const d = await ligar();
+    const d = await emparelhar();
     const dados = await exemplo();
     expect((await telemovel(d, 'enviar', dados)).estado).toBe(200);
-    expect(await (await pedir('/estado')).json()).toMatchObject({ numero: 1, recebida: true });
 
     const carteira = await (await pedir('/carteira')).text();
     expect(carteira.replaceAll('\u00a0', ' ')).toContain('61,00 €');
@@ -230,19 +245,19 @@ describe('programa', () => {
   });
 
   it('recusa o que não traz a chave, o que é repetido e o que não é da app', async () => {
-    await entrar();
-    const d = await ligar();
+    const d = await emparelhar();
     const dados = await exemplo();
     const recusado = async (pedido: string, corpo: Buffer) => {
       const r = await enviarBytes(d, pedido, corpo);
       expect(r.status).toBe(403);
-      expect((await r.arrayBuffer()).byteLength).toBe(0);
+      // Só o número da sessão, que não é segredo.
+      expect(await r.text()).toMatch(/^[0-9a-f]{32}$/);
     };
     await recusado('enviar', Buffer.from(dados));
     await recusado('enviar', Buffer.alloc(0));
-    await recusado('enviar', cifrar(randomBytes(32), dados, contextoDoPedido('enviar')));
+    await recusado('enviar', await cifrarPedido({ ...d, chave: randomBytes(32).toString('hex') }, 'enviar', dados));
     // Um pedido de reposição não serve para enviar.
-    await recusado('enviar', cifrar(Buffer.from(d.chave, 'hex'), dados, contextoDoPedido('repor')));
+    await recusado('enviar', await cifrarPedido(d, 'enviar', dados, 'repor'));
     const { corpo } = await telemovel(d, 'enviar', dados);
     await recusado('enviar', corpo);
     const outra = await telemovel(d, 'enviar', Buffer.from('não é uma base de dados'));
@@ -251,19 +266,107 @@ describe('programa', () => {
     expect(new Cofre(pasta, SENHA).listar()).toHaveLength(1);
   });
 
-  it('cada arranque tem outra chave, e a palavra-passe continua a abrir as cópias', async () => {
+  it('emparelha uma só vez, e continua emparelhado depois de fechar o programa', async () => {
     await entrar();
-    const antes = await ligar();
-    await telemovel(antes, 'enviar', await exemplo());
+    const qr = await ligar();
+    expect(await texto('/ligar')).toContain('<svg');
+    // A chave do QR não serve para mais nada.
+    expect((await telemovel(qr, 'repor')).estado).toBe(403);
+    expect((await telemovel(qr, 'enviar', await exemplo())).estado).toBe(403);
+    // Enquanto o telemóvel não usar a chave, pode voltar a ler o mesmo QR.
+    await telemovel(qr, 'emparelhar');
+    const d = await emparelhar();
+    expect(await texto('/ligar')).toContain('Emparelhado e ligado');
+    expect(await texto('/ligar')).not.toContain('<svg');
+    expect((await telemovel(qr, 'emparelhar')).estado).toBe(403);
+
+    const apanhado = await cifrarPedido(d, 'enviar', await exemplo());
+    await telemovel(d, 'enviar', await exemplo());
     programa.fechar();
     programa = await arrancar(pasta);
-    expect(await (await pedir('/')).text()).toContain('Palavra-passe das cópias');
+    expect(await texto('/')).toContain('Palavra-passe das cópias');
     expect((await entrar('palavra errada')).status).toBe(400);
     expect((await entrar()).status).toBe(303);
     const depois = await ligar();
-    expect(depois.chave).not.toBe(antes.chave);
-    expect((await enviarBytes(depois, 'repor', cifrar(Buffer.from(antes.chave, 'hex'), new Uint8Array(), contextoDoPedido('repor')))).status).toBe(403);
-    expect((await pedir('/')).headers.get('location')).toBe('/carteira');
+    expect(await sincronizar({ ...d, porta: depois.porta })).toEqual([]);
+    // Um pedido apanhado na rede antes de o programa fechar já não serve.
+    expect((await enviarBytes(depois, 'enviar', apanhado)).status).toBe(403);
+
+    await pedir('/desemparelhar', {});
+    expect((await telemovel({ ...d, porta: depois.porta }, 'repor')).estado).toBe(403);
+    expect(await texto('/ligar')).toContain('<svg');
+  });
+
+  it('a palavra-passe já conta antes da primeira cópia', async () => {
+    await emparelhar();
+    programa.fechar();
+    programa = await arrancar(pasta);
+    cookie = '';
+    expect(await texto('/')).toContain('Palavra-passe das cópias');
+    expect((await entrar('outra palavra qualquer')).status).toBe(400);
+    expect((await entrar()).status).toBe(303);
+  });
+
+  it('se o endereço mudar, volta a mostrar o QR', async () => {
+    await emparelhar();
+    programa.recetor.destino = { ...programa.recetor.destino!, endereco: '10.0.0.9' };
+    expect(await texto('/ligar')).toContain('O endereço deste computador mudou');
+    expect(await texto('/ligar')).toContain('<svg');
+  });
+
+  it('um registo feito na página chega ao telemóvel e fica com a resposta', async () => {
+    const d = await emparelhar();
+    expect((await pedir('/registar')).headers.get('location')).toBe('/ligar');
+    await telemovel(d, 'enviar', await exemplo());
+
+    expect((await pedir('/registar?tipo=gasto', { tipo: 'gasto', valor: 'abc', descricao: 'café' })).status).toBe(400);
+    await pedir('/registar?tipo=gasto', { tipo: 'gasto', valor: '3,40', descricao: '<i>café' });
+    await pedir('/registar?tipo=divida', { tipo: 'divida', valor: '10', pessoa: ' Pai ', sentido: 'eu_devo', juros: 'on', limite: '' });
+    await pedir('/registar?tipo=recebimento', { tipo: 'recebimento', valor: '5' });
+    let pagina = await texto('/registar');
+    expect(pagina).toContain('Devo 20,00 € a Pai');
+    expect(pagina).toContain('&#60;i&#62;café');
+    const id = /name="id" value="([^"]+)"/.exec(pagina)![1]!;
+    await pedir('/cancelar', { id });
+    expect(await texto('/registar')).not.toContain('Recebi 5,00');
+
+    // O que está à espera não se perde ao fechar o programa.
+    programa.fechar();
+    programa = await arrancar(pasta);
+    await entrar();
+    d.porta = (await ligar()).porta;
+    const [gasto, divida] = await sincronizar(d);
+    expect(gasto).toMatchObject({ tipo: 'gasto', valor: 340, conta: 1 });
+    expect(divida).toMatchObject({ tipo: 'divida', pessoa: 'Pai', valor: 1000, juros: 1000, conta: null, dataLimite: null });
+    // Sem resposta, volta a mandá-los; já não se podem cancelar.
+    await pedir('/cancelar', { id: gasto!.id });
+    expect(await sincronizar(d)).toHaveLength(2);
+    expect(await sincronizar(d, [{ id: gasto!.id, erro: null }, { id: divida!.id, erro: 'Só havia 0,00 €' }])).toEqual([]);
+    pagina = await texto('/registar');
+    expect(pagina).toContain('Entrou às');
+    expect(pagina).toContain('Não entrou: Só havia');
+  });
+
+  it('das cópias automáticas fica a última de cada dia, e um telemóvel vazio não a apaga', async () => {
+    const d = await emparelhar();
+    const nomes = () => listarCopias(pasta);
+    await telemovel(d, 'enviar', await exemplo());
+    const [manual] = nomes();
+    await telemovel(d, 'atualizar', await exemplo());
+    const [primeira] = nomes();
+    await telemovel(d, 'atualizar', await exemplo());
+    const [segunda] = nomes();
+    expect(nomes()).toEqual([segunda, manual]);
+    expect(segunda).not.toBe(primeira);
+    await telemovel(d, 'atualizar', await dadosDoTelemovel());
+    expect(nomes()).toHaveLength(3);
+    expect(nomes()).toContain(segunda);
+    // A que está escolhida para repor também não.
+    await telemovel(d, 'atualizar', await exemplo());
+    const [escolhida] = nomes();
+    await pedir('/para-repor', { copia: escolhida! });
+    await telemovel(d, 'atualizar', await exemplo());
+    expect(nomes()).toContain(escolhida);
   });
 });
 

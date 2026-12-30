@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { lerBloqueio } from 'nucleo';
 import { nome } from '../../nome.json';
@@ -8,6 +8,9 @@ import { Aviso } from './Aviso';
 
 /** Sair por pouco tempo, para partilhar ou ver uma mensagem, não volta a trancar. */
 const TEMPO_FORA = 60_000;
+
+/** Se a app está à vista do dono, e não trancada. */
+export const Aberta = createContext(false);
 
 /** Se estiver ligado nas definições, esconde a app até se confirmar que sou eu. */
 export function Bloqueio({ children }: { children: ReactNode }) {
@@ -61,7 +64,9 @@ export function Bloqueio({ children }: { children: ReactNode }) {
   return (
     <>
       {/* Escondida e não desmontada, para não se perder o que estava a meio. */}
-      <View style={{ flex: 1, display: estado === 'aberta' ? 'flex' : 'none' }}>{children}</View>
+      <View style={{ flex: 1, display: estado === 'aberta' ? 'flex' : 'none' }}>
+        <Aberta value={estado === 'aberta'}>{children}</Aberta>
+      </View>
       {estado === 'trancada' && (
         <Aviso titulo={`${nome} trancada`} texto="Usa a impressão digital ou o PIN do telemóvel." acao="Desbloquear" aoTocar={pedir} />
       )}

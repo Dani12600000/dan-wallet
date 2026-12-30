@@ -15,9 +15,9 @@ interface Dados {
   /** Muda quando os dados mudam sem se sair do ecrã, para ele os voltar a ler. */
   versao: number;
   dadosMudaram: () => void;
-  /** A ação que ainda se pode desfazer. */
-  gravada: { texto: string; acaoId: number } | null;
-  avisarGravada: (texto: string, acaoId: number) => void;
+  /** O que ainda se pode desfazer. */
+  gravada: { texto: string; acaoIds: number[] } | null;
+  avisarGravada: (texto: string, ...acaoIds: number[]) => void;
   desfazerGravada: () => Promise<void>;
   /** Esconde os valores ou volta a mostrá-los. Diz se mudou. */
   alternarValores: () => Promise<boolean>;
@@ -62,14 +62,14 @@ export function FornecedorBd({ children }: { children: ReactNode }) {
       versao,
       dadosMudaram,
       gravada,
-      avisarGravada: (texto, acaoId) => {
+      avisarGravada: (texto, ...acaoIds) => {
         setVersao((v) => v + 1);
-        setGravada({ texto, acaoId });
+        setGravada({ texto, acaoIds });
       },
       desfazerGravada: async () => {
         if (!gravada) return;
         try {
-          await desfazer(bd, gravada.acaoId);
+          await desfazer(bd, gravada.acaoIds);
         } catch (e) {
           Alert.alert('Não desfiz', mensagemDeErro(e));
         }

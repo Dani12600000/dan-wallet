@@ -32,18 +32,19 @@ import {
   type Sentido,
 } from 'nucleo';
 import { nome } from '../../app/nome.json';
-import { SENHA_MINIMA, dataDaCopia } from './cofre';
+import { SENHA_MINIMA, dataDaCopia, eAutomatica } from './cofre';
 import { Html, html } from './html';
 import type { Placa } from './rede';
 
-export type Separador = 'carteira' | 'dividas' | 'historico' | 'copias' | 'ligar';
+export type Separador = 'carteira' | 'registar' | 'dividas' | 'historico' | 'copias' | 'ligar';
 
 const SEPARADORES: [Separador, string][] = [
   ['carteira', 'Carteira'],
+  ['registar', 'Registar'],
   ['dividas', 'Dívidas'],
   ['historico', 'Histórico'],
   ['copias', 'Cópias'],
-  ['ligar', 'Ligar o telemóvel'],
+  ['ligar', 'Telemóvel'],
 ];
 
 const SENTIDOS: Record<Sentido, string> = { devem_me: '↓ Devem-me', eu_devo: '↑ Eu devo' };
@@ -57,8 +58,22 @@ const TIPOS: Record<FiltroTipo, string> = {
   transferencia: 'Entre contas',
 };
 
-/** `copia` só vem quando não se está a ver a mais recente; `dados` é a data do que se está a ver. */
-export function moldura(titulo: string, corpo: Html, atual?: Separador, copia?: string, dados?: number): string {
+/** As que se atualizam inteiras; as outras têm formulários, e só mudam as partes marcadas. */
+const VIVAS: Separador[] = ['carteira', 'dividas', 'copias', 'ligar'];
+/** Os que não mostram uma cópia, por isso não dependem da que se está a ver. */
+const SEM_COPIA: Separador[] = ['registar', 'ligar'];
+
+export interface Cabecalho {
+  atual: Separador;
+  /** Só quando não se está a ver a mais recente. */
+  copia?: string;
+  /** A data do que se está a ver. */
+  dados?: number;
+  /** Muda quando há alguma coisa nova para mostrar. */
+  estado: string;
+}
+
+export function moldura(titulo: string, corpo: Html, { atual, copia, dados, estado }: Partial<Cabecalho> = {}): string {
   const sufixo = copia ? `?copia=${encodeURIComponent(copia)}` : '';
   return html`<!doctype html>
     <html lang="pt-PT">
@@ -71,19 +86,19 @@ export function moldura(titulo: string, corpo: Html, atual?: Separador, copia?: 
       </head>
       <body>
         ${atual &&
-        html`<header>
+        html`<header data-estado="${estado}">
           <div>
             <strong>${nome}</strong>
             <nav>
               ${SEPARADORES.map(
                 ([id, texto]) =>
-                  html`<a href="/${id}${id === 'ligar' ? '' : sufixo}" ${id === atual && new Html('aria-current="page"')}>${texto}</a>`,
+                  html`<a href="/${id}${SEM_COPIA.includes(id) ? '' : sufixo}" ${id === atual && new Html('aria-current="page"')}>${texto}</a>`,
               )}
             </nav>
-            ${dados !== undefined && html`<small class="suave">Dados de ${formatarDataHora(dados)}</small>`}
+            <small id="dados" class="suave" data-vivo>${dados !== undefined && `Dados de ${formatarDataHora(dados)}`}</small>
           </div>
         </header>`}
-        <main>
+        <main id="principal" ${VIVAS.includes(atual!) && !copia && 'data-vivo'}>
           ${copia &&
           html`<p class="aviso">Estás a ver a cópia de ${formatarDataHora(dataDaCopia(copia))}. <a href="/${atual}">Ver a mais recente</a></p>`}
           ${corpo}
@@ -111,27 +126,33 @@ export function paginaEntrada(modo: 'criar' | 'entrar', pasta: string, erro?: st
 
 export interface EstadoLigacao {
   destino: Destino | null;
+  /** Se já há um telemóvel emparelhado, e se ele sabe onde está o computador. */
+  emparelhado: 'nao' | 'sim' | 'mudou';
+  ligado: boolean;
   placas: Placa[];
   problema: string | null;
-  /** Muda sempre que o telemóvel envia ou recebe alguma coisa. */
-  numero: number;
   ultima: string | null;
   /** A cópia que vai para o telemóvel, se ele a pedir. */
   paraRepor: string | null;
 }
 
-export async function paginaLigar(e: EstadoLigacao): Promise<string> {
-  const qr = e.destino && new Html(await QRCode.toString(escreverQr(e.destino), { type: 'svg', margin: 2 }));
-  return moldura(
-    'Ligar o telemóvel',
-    html`<h1>Ligar o telemóvel</h1>
-      <p class="suave" data-espera="${e.numero}">À espera do telemóvel…</p>
+export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
+  const qr = e.destino && e.emparelhado !== 'sim' && new Html(await QRCode.toString(escreverQr(e.destino), { type: 'svg', margin: 2 }));
+  return html`<h1>Telemóvel</h1>
+      ${
+        e.emparelhado === 'sim'
+          ? html`<p class="${e.ligado ? 'devem_me' : 'suave'}">${e.ligado ? 'Emparelhado e ligado.' : 'Emparelhado. Liga-se sozinho quando abrires a app na mesma rede.'}</p>`
+          : e.emparelhado === 'mudou'
+            ? html`<p class="erro">O endereço deste computador mudou, e o telemóvel não o encontra. Lê o QR outra vez.</p>`
+            : html`<p class="suave">Lê este QR uma vez. A partir daí ligam-se sozinhos.</p>`
+      }
       ${e.ultima && html`<p class="aviso">${e.ultima}</p>`} ${e.problema && html`<p class="erro">${e.problema}</p>`}
       <div class="ligar">
         ${qr && html`<div class="qr" style="flex:none">${qr}</div>`}
         <div>
-          <h2 style="margin-top:0">Enviar para o computador</h2>
-          <p>Na app: <strong>Definições</strong> → <strong>Enviar para o computador</strong>, e aponta a câmara ao QR.</p>
+          ${qr &&
+          html`<h2 style="margin-top:0">Emparelhar</h2>
+            <p>Na app: <strong>Definições</strong> → <strong>Computador</strong> → <strong>Emparelhar</strong>, e aponta a câmara ao QR.</p>`}
           <h2>Repor no telemóvel</h2>
           <p>
             Na app: <strong>Definições</strong> → <strong>Cópias de segurança</strong> → <strong>Repor do computador</strong>.
@@ -158,9 +179,13 @@ export async function paginaLigar(e: EstadoLigacao): Promise<string> {
             )}
           </select>
         </label>
-      </form>`,
-    'ligar',
-  );
+      </form>
+      ${
+        e.emparelhado !== 'nao' &&
+        html`<h2>Desemparelhar</h2>
+          <p>O telemóvel deixa de poder ligar-se até leres um QR novo. As cópias e os registos à espera ficam.</p>
+          <form method="post" action="/desemparelhar"><button>Desemparelhar</button></form>`
+      }`;
 }
 
 export async function paginaCarteira(bd: Bd, sufixo: string): Promise<Html> {
@@ -226,7 +251,7 @@ async function linhaDivida(bd: Bd, d: Divida): Promise<Html> {
   const registos = await lerRegistos(bd, d.id);
   const nota = [d.descricao, `desde ${formatarData(d.criadaEm)}`, d.dataLimite && `até ${formatarDia(d.dataLimite)}`];
   const nomes = { inicial: 'Valor inicial', extra: 'Valor extra', pagamento: 'Pagamento' };
-  return html`<details>
+  return html`<details id="divida-${d.id}">
     <summary>
       <span>${d.pessoa}<br /><small class="suave">${nota.filter(Boolean).join(' · ')}</small></span>
       <strong>${d.falta === 0 ? 'Paga' : formatarEuros(d.falta)}</strong>
@@ -288,6 +313,7 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
       <button>Procurar</button>
       ${filtrado && html`<a class="botao" href="/historico${sufixo}">Limpar</a>`}
     </form>
+    <div id="historico" ${!copia && 'data-vivo'}>
     <p class="suave">${itens.length === 1 ? '1 registo' : `${itens.length} registos`}${filtrado && ` de ${todos.length}`}</p>
     <div class="rolar">
       <table>
@@ -308,17 +334,18 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
         </tbody>
       </table>
     </div>
+    </div>
     ${linkCsv('historico', sufixo)}`;
 }
 
 export function paginaCopias(copias: string[], pasta: string, aVer: string | undefined): Html {
   return html`<h1>Cópias</h1>
-    <p class="suave">Uma por cada envio, cifradas com a tua palavra-passe, em ${pasta}.</p>
+    <p class="suave">A última de cada dia guarda-se sozinha. Ficam cifradas com a tua palavra-passe, em ${pasta}.</p>
     <table>
       <tbody>
         ${copias.map(
           (c, i) => html`<tr>
-            <td>${formatarDataHora(dataDaCopia(c))}${i === 0 && ' · a mais recente'}${c === aVer && ' · a ver'}</td>
+            <td>${formatarDataHora(dataDaCopia(c))}${i === 0 && ' · a mais recente'}${eAutomatica(c) && ' · automática'}${c === aVer && ' · a ver'}</td>
             <td class="num"><a class="botao" href="/carteira${i === 0 ? '' : `?copia=${encodeURIComponent(c)}`}">Ver</a></td>
             <td class="num">
               <form method="post" action="/para-repor"><button name="copia" value="${c}">Repor no telemóvel</button></form>

@@ -120,7 +120,7 @@ describe('gravar', () => {
     const { acaoId } = await gravarMovimento(bd, 'sai', { valor: 340, descricao: ' Café ', troca }, 2);
     expect(await lerCarteira(bd)).toEqual({ 2000: 1, 1000: 1, 100: 1, 50: 1, 10: 1 });
     expect(await bd.ler('SELECT tipo, descricao FROM acao WHERE id = ?', [acaoId])).toEqual([{ tipo: 'gasto', descricao: 'Café' }]);
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect(await lerCarteira(bd)).toEqual({ 2000: 1, 1000: 1, 500: 1 });
   });
 
@@ -148,7 +148,7 @@ describe('gravar', () => {
       { tipo: 'extra', valor: 1000, juros: 1 },
       { tipo: 'inicial', valor: 1000, juros: 0 },
     ]);
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect(await lerDividas(bd)).toEqual([]);
     expect(total(await lerCarteira(bd))).toBe(3500);
   });

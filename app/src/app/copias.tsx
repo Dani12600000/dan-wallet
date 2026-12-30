@@ -11,6 +11,7 @@ import { Texto } from '../componentes/Texto';
 import { escolherCopia, lerCopia, partilharCopia, repor, ultimaAnterior, type CopiaLida } from '../copias';
 import { pedirCopia } from '../computador';
 import { mensagemDeErro } from '../erros';
+import { useComputador } from '../emparelhado';
 import { Escondidos } from '../escondidos';
 
 export default function Copias() {
@@ -20,6 +21,7 @@ export default function Copias() {
   const [ocupado, setOcupado] = useState(false);
   const [escolhida, setEscolhida] = useState<CopiaLida | null>(null);
   const [aLerQr, setALerQr] = useState(false);
+  const { destino, emparelhar } = useComputador();
   const anterior = ultimaAnterior();
 
   const fazer = async (titulo: string, tarefa: () => Promise<void>) => {
@@ -31,6 +33,11 @@ export default function Copias() {
     } finally {
       setOcupado(false);
     }
+  };
+
+  const reporDoComputador = () => {
+    if (!destino) return setALerQr(true);
+    void fazer('Não abri a cópia', async () => setEscolhida(await lerCopia(await pedirCopia(destino))));
   };
 
   if (erro) return <Aviso titulo="Não consegui ler os dados" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
@@ -74,8 +81,8 @@ export default function Copias() {
       <LeitorQr
         titulo="Repor do computador"
         aFazer="A receber a cópia…"
-        aoLer={async (destino) => {
-          setEscolhida(await lerCopia(await pedirCopia(destino)));
+        aoLer={async (qr) => {
+          setEscolhida(await lerCopia(await pedirCopia(await emparelhar(qr))));
           setALerQr(false);
         }}
         aoVoltar={() => setALerQr(false)}
@@ -102,7 +109,7 @@ export default function Copias() {
         desativado={ocupado}
         aoTocar={() => fazer('Não abri a cópia', async () => setEscolhida(await escolherCopia()))}
       />
-      <Botao texto="Repor do computador" secundario desativado={ocupado} aoTocar={() => setALerQr(true)} />
+      <Botao texto="Repor do computador" secundario desativado={ocupado} aoTocar={reporDoComputador} />
       {anterior && (
         <Botao
           texto="Voltar ao que tinha antes de repor"

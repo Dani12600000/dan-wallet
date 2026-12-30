@@ -1,3 +1,4 @@
+import type { Quantidades } from '../carteira';
 import { formatarEuros, type Centimos } from '../dinheiro';
 import {
   chaveDoNome,
@@ -56,6 +57,8 @@ export interface NovaDivida {
   troca?: Troca;
   /** De que conta é esse dinheiro. */
   conta?: number;
+  /** O que havia na carteira antes. Por omissão, o que há agora. */
+  antes?: Quantidades;
 }
 
 /** O que fica gravado por uma ação, para se poder desfazer logo a seguir. */
@@ -167,7 +170,8 @@ export async function criarDivida(bd: Bd, nova: NovaDivida, agora: number): Prom
     );
     await inserirRegisto(bd, dividaId, acaoId, 'inicial', nova.valor);
     if (nova.juros) await inserirJuros(bd, dividaId, acaoId, nova.juros);
-    if (nova.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(nova.sentido), nova.valor, { troca: nova.troca, conta: nova.conta });
+    const { troca, conta, antes } = nova;
+    if (troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(nova.sentido), nova.valor, { troca, conta, antes });
     return { acaoId, dividaId };
   });
 }

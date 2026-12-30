@@ -44,6 +44,8 @@ export async function gravarRecontagem(
 export interface NaCarteira {
   troca: Troca;
   conta?: number;
+  /** O que havia antes do registo. Por omissão, o que há agora. */
+  antes?: Quantidades;
 }
 
 /** Um gasto (`sai`) ou um recebimento (`entra`) que não tem a ver com dívidas. */
@@ -71,12 +73,10 @@ export async function mexerNaCarteira(
   acaoId: number,
   direcao: Direcao,
   valor: Centimos,
-  { troca, conta = CONTA_INICIAL }: NaCarteira,
-  /** O que havia antes da ação. Por omissão, o que há agora. */
-  carteira?: Quantidades,
+  { troca, conta = CONTA_INICIAL, antes }: NaCarteira,
 ): Promise<void> {
   if (!Number.isSafeInteger(valor) || valor <= 0) throw new Error('O valor tem de ser maior do que zero.');
-  const problema = problemaDaTroca(direcao, valor, troca, carteira ?? (await lerCarteira(bd)));
+  const problema = problemaDaTroca(direcao, valor, troca, antes ?? (await lerCarteira(bd)));
   if (problema) throw new Error(problema);
   await bd.correr('UPDATE acao SET conta_id = ? WHERE id = ?', [conta, acaoId]);
   await inserirLinhas(bd, acaoId, diferenca(troca.sai, troca.entra));

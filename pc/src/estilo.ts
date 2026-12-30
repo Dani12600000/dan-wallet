@@ -63,5 +63,14 @@ input, select { display: block; background: var(--cartao); color: var(--texto); 
 .entrada label { margin: 16px 0; }
 button, .botao { display: inline-flex; align-items: center; border: 0; background: var(--botao); color: var(--texto); font-weight: 600; cursor: pointer; text-decoration: none; }
 button.principal { background: var(--principal); color: var(--sobre); }
+.tipos { gap: 8px; margin-top: 12px; }
+.tipos a { background: var(--botao); color: var(--texto); border: 0; border-radius: 24px; padding: 10px 18px; }
+.tipos a[aria-current] { background: var(--principal); color: var(--sobre); }
+.opcao { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 !important; color: var(--texto); }
+.opcao input { width: 20px; min-height: 20px; margin: 0; }
+.botoes { display: flex; gap: 12px; margin-top: 8px; }
+.botoes button { flex: 1; justify-content: center; }
+.registo { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--contorno); }
+.registo > div { min-width: 0; overflow-wrap: anywhere; }
 :focus-visible { outline: 3px solid var(--principal); outline-offset: 2px; }
 `;

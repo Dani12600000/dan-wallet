@@ -1,0 +1,137 @@
+import { createContext, use, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState } from 'react-native';
+import { descreverRemoto, gravarRemoto, type Bd, type Destino, type Resultado } from 'nucleo';
+import { useBd } from './bd/contexto';
+import { Aberta } from './componentes/Bloqueio';
+import { emparelhar, enviarCopia, esquecerComputador, lerEmparelhado, sincronizar } from './computador';
+import { mensagemDeErro } from './erros';
+import { Escondidos, esconder } from './escondidos';
+
+const INTERVALO = 3_000;
+/** Com o computador desligado não vale a pena insistir tanto. */
+const INTERVALO_SEM_LIGACAO = 10_000;
+
+interface Emparelhado {
+  /** Null se não houver computador emparelhado. */
+  destino: Destino | null;
+  ligacao: { estado: 'a-ligar' | 'ligado' } | { estado: 'sem-ligacao'; erro: string };
+  emparelhar: (qr: Destino) => Promise<Destino>;
+  desemparelhar: () => Promise<void>;
+}
+
+const Contexto = createContext<Emparelhado | null>(null);
+
+/** Enquanto a app está aberta, traz os registos feitos no computador e mostra-lhe o que mudou aqui. */
+export function FornecedorComputador({ children }: { children: ReactNode }) {
+  const { bd, avisarGravada } = useBd();
+  const escondidos = use(Escondidos);
+  const visivel = useVisivel();
+  const ativa = use(Aberta) && visivel;
+  const [destino, setDestino] = useState<Destino | null>(null);
+  const [ligacao, setLigacao] = useState<Emparelhado['ligacao']>({ estado: 'a-ligar' });
+  /** Respostas que o computador ainda não recebeu. */
+  const respostas = useRef<Resultado[]>([]);
+  const ultimoEnvio = useRef('');
+
+  useEffect(() => {
+    // Se a zona segura não abrir, basta emparelhar outra vez.
+    lerEmparelhado().then(setDestino, () => undefined);
+  }, []);
+
+  const receber = useEffectEvent(async (destino: Destino) => {
+    const registos = await sincronizar(destino, respostas.current);
+    respostas.current = [];
+    if (registos.length === 0) return;
+
+    const gravados: number[] = [];
+    const recusados: string[] = [];
+    for (const registo of registos) {
+      let erro: string | null = null;
+      try {
+        const acaoId = await gravarRemoto(bd, registo, Date.now());
+        if (acaoId !== null) gravados.push(acaoId);
+      } catch (e) {
+        erro = mensagemDeErro(e);
+        recusados.push(`${descreverRemoto(registo)}: ${erro}`);
+      }
+      respostas.current.push({ id: registo.id, erro });
+    }
+    if (gravados.length > 0) {
+      avisarGravada(gravados.length === 1 ? 'Entrou 1 registo do computador' : `Entraram ${gravados.length} registos do computador`, ...gravados);
+    }
+    if (recusados.length > 0) {
+      const texto = recusados.join('\n\n');
+      Alert.alert('Não gravei o que veio do computador', escondidos ? esconder(texto) : texto);
+    }
+    // Responde já, para a página não ficar à espera. Se falhar, vai na próxima vez.
+    await sincronizar(destino, respostas.current);
+    respostas.current = [];
+  });
+
+  const mostrar = useEffectEvent(async (destino: Destino) => {
+    const mudancas = await contarMudancas(bd);
+    const envio = `${destino.chave}/${mudancas}`;
+    // Uma app acabada de instalar não tem nada para mostrar.
+    if (mudancas === null || envio === ultimoEnvio.current) return;
+    await enviarCopia(bd, destino, true);
+    ultimoEnvio.current = envio;
+  });
+
+  useEffect(() => {
+    if (!destino || !ativa) return;
+    let parou = false;
+    let relogio: ReturnType<typeof setTimeout>;
+    const volta = async () => {
+      let espera = INTERVALO;
+      try {
+        await receber(destino);
+        await mostrar(destino);
+        if (!parou) setLigacao((l) => (l.estado === 'ligado' ? l : { estado: 'ligado' }));
+      } catch (e) {
+        espera = INTERVALO_SEM_LIGACAO;
+        if (!parou) setLigacao({ estado: 'sem-ligacao', erro: mensagemDeErro(e) });
+      }
+      if (!parou) relogio = setTimeout(volta, espera);
+    };
+    void volta();
+    return () => {
+      parou = true;
+      clearTimeout(relogio);
+    };
+  }, [destino, ativa]);
+
+  const ligarA = useCallback(async (qr: Destino) => {
+    const novo = await emparelhar(qr);
+    setLigacao({ estado: 'a-ligar' });
+    setDestino(novo);
+    return novo;
+  }, []);
+  const desemparelhar = useCallback(async () => {
+    await esquecerComputador();
+    setDestino(null);
+  }, []);
+
+  const valor = useMemo(() => ({ destino, ligacao, emparelhar: ligarA, desemparelhar }), [destino, ligacao, ligarA, desemparelhar]);
+  return <Contexto value={valor}>{children}</Contexto>;
+}
+
+export function useComputador(): Emparelhado {
+  const valor = use(Contexto);
+  if (!valor) throw new Error('useComputador só funciona dentro de FornecedorComputador');
+  return valor;
+}
+
+/** Quantas linhas já mudaram desde que a app abriu, ou null se ainda não houver registos. */
+async function contarMudancas(bd: Bd): Promise<number | null> {
+  const [linha] = await bd.ler<{ n: number; ha: 0 | 1 }>('SELECT total_changes() AS n, EXISTS (SELECT 1 FROM acao) AS ha');
+  return linha?.ha ? linha.n : null;
+}
+
+function useVisivel(): boolean {
+  const [visivel, setVisivel] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const subscricao = AppState.addEventListener('change', (novo) => setVisivel(novo === 'active'));
+    return () => subscricao.remove();
+  }, []);
+  return visivel;
+}

@@ -149,14 +149,14 @@ describe('totais e pessoas', () => {
 describe('desfazer', () => {
   it('uma dívida nova desaparece, com a pessoa se não tiver mais nada', async () => {
     const { acaoId } = await criar(100);
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect([await contar('acao'), await contar('divida'), await contar('divida_registo'), await contar('pessoa')]).toEqual([0, 0, 0, 0]);
   });
 
   it('um pagamento com excesso desfaz também a dívida contrária', async () => {
     const { dividaId } = await criar(700);
     const { acaoId } = await registarPagamento(bd, dividaId, 1000, { excessoComoDivida: true }, 2);
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect(await lerTotaisDividas(bd)).toEqual({ devem_me: 700, eu_devo: 0 });
     expect(await contar('divida')).toBe(1);
   });
@@ -164,14 +164,14 @@ describe('desfazer', () => {
   it('uma recontagem volta ao que estava', async () => {
     await gravarRecontagem(bd, { 500: 2 }, 1);
     const { acaoId } = await gravarRecontagem(bd, { 500: 1, 100: 3 }, 2);
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect(await lerCarteira(bd)).toEqual({ 500: 2 });
   });
 
   it('só aceita a última ação', async () => {
     const primeira = await criar(100);
     await criar(200);
-    await expect(desfazer(bd, primeira.acaoId)).rejects.toThrow('última');
+    await expect(desfazer(bd, [primeira.acaoId])).rejects.toThrow('última');
     expect(await contar('divida')).toBe(2);
   });
 });

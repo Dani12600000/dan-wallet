@@ -17,7 +17,7 @@ interface Props {
   aoVoltar: () => void;
 }
 
-/** Lê o QR da página do computador e faz o pedido. Se falhar, diz porquê e volta a ler. */
+/** Lê o QR da página do computador, para emparelhar. Se falhar, diz porquê e volta a ler. */
 export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
   const cores = useCores();
   const [permissao, pedirPermissao] = useCameraPermissions();
@@ -71,7 +71,7 @@ export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
         )}
         {estado === 'a-ler' && permissao?.granted && (
           <>
-            <Texto>No computador, abre a página {nome} em &quot;Ligar o telemóvel&quot; e aponta a câmara ao QR.</Texto>
+            <Texto>No computador, abre a página {nome} em &quot;Telemóvel&quot; e aponta a câmara ao QR.</Texto>
             <CameraView
               style={estilos.camara}
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}

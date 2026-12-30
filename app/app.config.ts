@@ -13,7 +13,7 @@ const config: ExpoConfig = {
   name: usoReal ? nome : `${nome} (testes)`,
   slug: 'dan-wallet',
   scheme: usoReal ? 'danwallet' : 'danwallet-dev',
-  version: '0.6.0',
+  version: '0.7.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
@@ -21,7 +21,7 @@ const config: ExpoConfig = {
   android: {
     package: usoReal ? 'pt.dan.wallet' : 'pt.dan.wallet.dev',
     // Sobe a cada versão instalada: o Android não repõe cópias de uma versão mais recente.
-    versionCode: 6,
+    versionCode: 7,
     // As regras estão em plugins/copia-automatica.js.
     allowBackup: true,
     predictiveBackGestureEnabled: false,
@@ -44,6 +44,8 @@ const config: ExpoConfig = {
     'expo-system-ui',
     'expo-sharing',
     ['expo-camera', { recordAudioAndroid: false }],
+    // A cópia automática já deixa de fora o que ela guarda.
+    ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: false }],
     './plugins/copia-automatica',
     './plugins/rede-local',
     ...(usoReal ? ['./plugins/assinatura'] : []),

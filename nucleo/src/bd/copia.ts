@@ -9,7 +9,7 @@ import { MIGRACOES, migrar } from './migracoes';
 /** As que existem desde a primeira versão. */
 const PRIMEIRAS = ['pessoa', 'acao', 'acao_linha', 'contagem_linha', 'divida', 'divida_registo', 'definicao'] as const;
 /** Pela ordem em que têm de ser preenchidas. */
-const TABELAS = ['conta', ...PRIMEIRAS] as const;
+const TABELAS = ['conta', ...PRIMEIRAS, 'recebido'] as const;
 
 export interface ResumoDados {
   carteira: Resumo;

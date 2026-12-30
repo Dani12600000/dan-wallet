@@ -6,6 +6,7 @@ export * from './dividas';
 export * from './datas';
 export * from './historico';
 export * from './ligacao';
+export * from './remoto';
 export * from './bd/bd';
 export * from './bd/migracoes';
 export * from './bd/carteira';
@@ -13,6 +14,15 @@ export { CONTA_INICIAL, apagarConta, criarConta, lerContas, lerUltimaConta, muda
 export type { Conta, Transferencia } from './bd/contas';
 export { gravarBloqueio, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from './bd/definicoes';
 export * from './bd/dividas';
-export * from './bd/historico';
+export {
+  apagarRegisto,
+  direcaoDoItem,
+  editarRegisto,
+  lerDetalhe,
+  lerHistorico,
+  type DetalheRegisto,
+  type Edicao,
+} from './bd/historico';
+export * from './bd/remoto';
 export * from './bd/desfazer';
 export * from './bd/copia';

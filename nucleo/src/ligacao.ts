@@ -1,13 +1,25 @@
 /**
  * O que a app e o computador têm de combinar para falarem um com o outro.
  *
- * O computador mostra um QR com o endereço e uma chave que só vale enquanto o
- * programa estiver aberto. Cada pedido e cada resposta vão cifrados com ela, em
- * AES-256-GCM: 12 bytes aleatórios, o conteúdo e 16 bytes de verificação.
+ * O computador mostra um QR com o endereço e uma chave que só serve para
+ * emparelhar. A resposta traz a chave definitiva, que os dois guardam. Cada
+ * pedido e cada resposta vão cifrados, em AES-256-GCM: 12 bytes aleatórios, o
+ * conteúdo e 16 bytes de verificação.
+ *
+ * O programa do computador tem um número de sessão, que muda sempre que abre e
+ * entra em cada pedido: assim um pedido apanhado na rede não serve mais tarde.
+ * Quem usar a sessão errada recebe um 403 com a certa, e repete o pedido.
  */
 
-/** 'enviar' leva a base de dados inteira; 'repor' pede uma ao computador. */
-export type Pedido = 'enviar' | 'repor';
+/**
+ * - `emparelhar`: traz a chave definitiva. É o único que usa a chave do QR.
+ * - `sincronizar`: leva resultados e traz registos feitos no computador.
+ * - `enviar`: leva a base de dados inteira, a pedido do dono.
+ * - `atualizar`: o mesmo, mas sozinho, depois de cada mudança.
+ * - `repor`: traz uma cópia do computador.
+ */
+export const PEDIDOS = ['emparelhar', 'sincronizar', 'enviar', 'atualizar', 'repor'] as const;
+export type Pedido = (typeof PEDIDOS)[number];
 
 export const TAMANHO_IV = 12;
 
@@ -19,21 +31,25 @@ export interface Destino {
 }
 
 export function escreverQr({ endereco, porta, chave }: Destino): string {
-  return ['carteira1', endereco, porta, chave].join(':');
+  return ['carteira2', endereco, porta, chave].join(':');
 }
 
 /** Devolve null se o QR não for deste programa. */
 export function lerQr(texto: string): Destino | null {
-  const partes = /^carteira1:(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5}):([0-9a-f]{64})$/.exec(texto);
+  const partes = /^carteira2:(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5}):([0-9a-f]{64})$/.exec(texto);
   return partes && { endereco: partes[1]!, porta: Number(partes[2]), chave: partes[3]! };
 }
 
 /** Vai autenticado, sem ser enviado: um pedido não se pode fazer passar por outro. */
-export function contextoDoPedido(pedido: Pedido): string {
-  return `carteira1/${pedido}`;
+export function contextoDoPedido(pedido: Pedido, sessao: string): string {
+  return `carteira2/${pedido}/${sessao}`;
 }
 
 /** Prende a resposta ao pedido, para não se aproveitar uma resposta antiga. */
 export function contextoDaResposta(pedido: Pedido, iv: Uint8Array): string {
-  return `carteira1/${pedido}/resposta/${[...iv].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  return `carteira2/${pedido}/resposta/${emHexadecimal(iv)}`;
+}
+
+export function emHexadecimal(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

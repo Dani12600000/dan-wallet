@@ -168,7 +168,7 @@ describe('contas', () => {
     expect(await saldos()).toEqual({ Meu: 1000 });
     expect((await lerHistorico(bd)).map(tituloDoItem)).toEqual(['Passei de Clube para Meu', 'Passei de Meu para Clube', 'Recebi']);
     // Se uma alteração lhe deixar dinheiro, volta a ver-se.
-    await desfazer(bd, acaoId);
+    await desfazer(bd, [acaoId]);
     expect(await saldos()).toEqual({ Meu: 600, Clube: 400 });
   });
 

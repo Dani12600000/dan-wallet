@@ -53,7 +53,7 @@ async function encher(bd: Bd) {
   await registarPagamento(bd, dividaId, 2000, { excessoComoDivida: true }, 40);
   await gravarRecontagem(bd, { 50000: 1, 2000: 1 }, 50);
   // Deixa um número já usado e apagado, que não se deve repetir.
-  await desfazer(bd, (await criarDivida(bd, { pessoa: 'Apagada', sentido: 'eu_devo', valor: 1 }, 60)).acaoId);
+  await desfazer(bd, [(await criarDivida(bd, { pessoa: 'Apagada', sentido: 'eu_devo', valor: 1 }, 60)).acaoId]);
 }
 
 it('exportar e voltar a importar: dados exatamente iguais', async () => {
