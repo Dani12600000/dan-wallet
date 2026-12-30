@@ -26,7 +26,9 @@ Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
 
 Abre `Abrir no computador.cmd` com dois cliques (ou `npm run computador`). A página abre no browser e pede a palavra-passe das cópias; a janela preta tem de ficar aberta. Na app, Definições → Computador → Emparelhar lê o QR da página, uma única vez.
 
-A partir daí ligam-se sozinhos na mesma rede, com a app aberta: o que se regista na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
+A partir daí ligam-se sozinhos na mesma rede, com a app aberta: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
+
+A página mostra a última cópia com os pedidos à espera já aplicados (`pc/src/vista.ts`), pelas mesmas regras que a app usa para os gravar (`nucleo/src/bd/remoto.ts`). Para um pedido novo, acrescenta-o a `nucleo/src/remoto.ts` e sobe `VERSAO_REMOTO`: uma app antiga não recebe pedidos que não sabe gravar.
 
 - **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
 - **As cópias** ficam em `Documentos\Carteira`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.

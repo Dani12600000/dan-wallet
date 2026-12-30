@@ -10,7 +10,8 @@ export interface BdMemoria extends Bd {
 /** Abre uma cópia só em memória: os dados decifrados nunca passam pelo disco. */
 export async function abrirEmMemoria(bytes: Uint8Array): Promise<BdMemoria> {
   const { Database } = await sql;
-  const sqlite = new Database(bytes);
+  // O sql.js escreve por cima dos bytes que recebe, e estes ainda podem ir para o disco.
+  const sqlite = new Database(Uint8Array.from(bytes));
   const fila = criarFila();
   const ler = <T>(texto: string, parametros: (string | number | null)[] = []): T[] => {
     const instrucao = sqlite.prepare(texto);

@@ -87,9 +87,9 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       const anterior = cofre!.listar()[0];
       const nome = cofre!.guardar(dados, Date.now(), automatica);
       // Só troca a anterior se for a continuação dela: um telemóvel novo ou reposto não a apaga.
-      if (anterior && anterior !== escolhida && (await acoesCriadas(nova)) >= (await acoesCriadas(await abrirCopia(anterior)))) {
-        cofre!.substituir(anterior, nome);
-      }
+      // Uma que não se consiga abrir também fica, para não impedir de receber as seguintes.
+      const jaTinha = anterior && anterior !== escolhida ? await abrirCopia(anterior).then(acoesCriadas, () => Infinity) : Infinity;
+      if ((await acoesCriadas(nova)) >= jaTinha) cofre!.substituir(anterior!, nome);
     } finally {
       nova.fechar();
     }
@@ -313,10 +313,14 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     if (!nome || !copias.includes(nome)) return ir(resposta, '/ligar');
     const antiga = nome === copias[0] ? undefined : nome;
     const sufixo = antiga ? `?copia=${encodeURIComponent(antiga)}` : '';
-    const deLeitura = url.pathname.startsWith('/csv/') || url.pathname === '/copias';
+    if (url.pathname === '/copias') {
+      // Não abre nenhuma: se a mais recente estiver estragada, é aqui que se escolhe outra.
+      const cabecalho = { atual: 'copias', copia: antiga, dados: dataDaCopia(nome), estado: estado(), vivo: !antiga } as const;
+      return enviar(resposta, 200, moldura('Cópias', paginaCopias(copias, pasta, antiga), cabecalho));
+    }
     const dados = antiga ? null : await abrirVista(nome);
     const bd = dados?.bd ?? (await abrirCopia(nome));
-    const marcas = dados && !deLeitura ? await dados.marcas(par.fila) : undefined;
+    const marcas = dados && !url.pathname.startsWith('/csv/') ? await dados.marcas(par.fila) : undefined;
     const mostrar = (titulo: string, atual: Separador, conteudo: Html, vivo = !antiga) => {
       const cabecalho = { atual, copia: antiga, dados: dataDaCopia(nome), estado: estado(), vivo, barra: dados ? barraDaFila(par, dados) : undefined };
       return enviar(resposta, 200, moldura(titulo, conteudo, cabecalho));
@@ -335,8 +339,6 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       }
       case '/historico':
         return mostrar('Histórico', 'historico', await paginaHistorico(bd, lerFiltro(url.searchParams), sufixo, antiga, marcas), false);
-      case '/copias':
-        return mostrar('Cópias', 'copias', paginaCopias(copias, pasta, antiga));
       case '/csv/carteira':
       case '/csv/dividas':
       case '/csv/historico': {

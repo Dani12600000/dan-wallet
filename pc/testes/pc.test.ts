@@ -268,6 +268,29 @@ describe('programa', () => {
     expect(new Cofre(pasta, SENHA).listar()).toHaveLength(1);
   });
 
+  it('a cópia de uma app mais antiga fica guardada tal como veio, e abre-se', async () => {
+    const d = await emparelhar();
+    const { Database } = await initSqlJs();
+    const antiga = new Database();
+    for (const m of MIGRACOES.slice(0, 4)) antiga.exec(m);
+    antiga.exec("PRAGMA user_version = 4; INSERT INTO acao (id, tipo, data, criada_em) VALUES (1, 'gasto', 1, 1); INSERT INTO acao_linha VALUES (1, 500, 2)");
+    const dados = antiga.export();
+    const original = Buffer.from(dados);
+    expect((await telemovel(d, 'atualizar', dados)).estado).toBe(200);
+    expect(await texto('/carteira')).toContain('10,00 €');
+    expect(new Cofre(pasta, SENHA).abrir(listarCopias(pasta)[0]!).equals(original)).toBe(true);
+  });
+
+  it('uma cópia estragada não impede de ver as outras nem de receber mais', async () => {
+    const d = await emparelhar();
+    new Cofre(pasta, SENHA).guardar(Buffer.from('estragada'), Date.now() - 5000, true);
+    expect((await pedir('/carteira')).status).toBe(500);
+    expect((await pedir('/copias')).status).toBe(200);
+    expect((await telemovel(d, 'atualizar', await exemplo())).estado).toBe(200);
+    expect(await texto('/carteira')).toContain('61,00 €');
+    expect(listarCopias(pasta)).toHaveLength(2);
+  });
+
   it('emparelha uma só vez, e continua emparelhado depois de fechar o programa', async () => {
     await entrar();
     const qr = await ligar();
