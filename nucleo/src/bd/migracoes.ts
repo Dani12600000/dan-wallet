@@ -74,6 +74,43 @@ export const MIGRACOES: readonly string[] = [
   `
   ALTER TABLE divida_registo ADD COLUMN juros INTEGER NOT NULL DEFAULT 0 CHECK (juros IN (0, 1));
   `,
+  // As contas. O SQLite não deixa mudar os tipos de ação permitidos, por isso a tabela é refeita.
+  `
+  CREATE TABLE conta (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    nome_chave TEXT NOT NULL UNIQUE,
+    apagada INTEGER NOT NULL DEFAULT 0 CHECK (apagada IN (0, 1))
+  ) STRICT;
+  INSERT INTO conta (id, nome, nome_chave) VALUES (1, 'Meu', 'meu');
+
+  CREATE TABLE acao_nova (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo TEXT NOT NULL CHECK (tipo IN (
+      'recontagem', 'gasto', 'recebimento', 'divida_nova', 'divida_extra', 'divida_pagamento', 'transferencia'
+    )),
+    descricao TEXT,
+    data INTEGER NOT NULL,
+    criada_em INTEGER NOT NULL,
+    alterada_em INTEGER,
+    -- De que conta é o que mudou na carteira. Numa transferência, de onde sai.
+    conta_id INTEGER NOT NULL DEFAULT 1 REFERENCES conta (id) ON DELETE RESTRICT,
+    -- Só nas transferências, que não mexem nas notas nem nas moedas.
+    para_conta_id INTEGER REFERENCES conta (id) ON DELETE RESTRICT CHECK (para_conta_id <> conta_id),
+    valor INTEGER CHECK (valor > 0),
+    CHECK ((tipo = 'transferencia') = (para_conta_id IS NOT NULL)),
+    CHECK ((tipo = 'transferencia') = (valor IS NOT NULL))
+  ) STRICT;
+  INSERT INTO acao_nova (id, tipo, descricao, data, criada_em, alterada_em)
+    SELECT id, tipo, descricao, data, criada_em, alterada_em FROM acao;
+  -- Os números de registos já apagados não se podem repetir.
+  DELETE FROM sqlite_sequence WHERE name = 'acao_nova';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'acao_nova', seq FROM sqlite_sequence WHERE name = 'acao';
+  DROP TABLE acao;
+  ALTER TABLE acao_nova RENAME TO acao;
+  CREATE INDEX acao_ordem ON acao (data, id);
+  CREATE INDEX acao_conta ON acao (conta_id);
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {
@@ -85,15 +122,21 @@ export class ErroVersaoFutura extends Error {
 
 /** Prepara a ligação e atualiza a base de dados. Se uma migração falhar, fica como estava. */
 export async function migrar(bd: Bd, migracoes: readonly string[] = MIGRACOES): Promise<void> {
-  await bd.executar('PRAGMA foreign_keys = ON');
   const [linha] = await bd.ler<{ user_version: number }>('PRAGMA user_version');
   const versao = linha?.user_version ?? 0;
   if (versao > migracoes.length) throw new ErroVersaoFutura(versao);
 
-  for (let v = versao; v < migracoes.length; v++) {
-    await bd.transacao(async () => {
-      await bd.executar(migracoes[v]!);
-      await bd.executar(`PRAGMA user_version = ${v + 1}`);
-    });
+  // Com as chaves estrangeiras ligadas, refazer uma tabela apagava tudo o que aponta para ela.
+  await bd.executar('PRAGMA foreign_keys = OFF');
+  try {
+    for (let v = versao; v < migracoes.length; v++) {
+      await bd.transacao(async () => {
+        await bd.executar(migracoes[v]!);
+        if ((await bd.ler('PRAGMA foreign_key_check')).length > 0) throw new Error('Os dados não ficaram inteiros ao atualizar.');
+        await bd.executar(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  } finally {
+    await bd.executar('PRAGMA foreign_keys = ON');
   }
 }

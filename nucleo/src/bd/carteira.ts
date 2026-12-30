@@ -2,6 +2,7 @@ import { diferenca, saoValidas, type Quantidades } from '../carteira';
 import { DENOMINACOES, NOTA_500, type Centimos, type Denominacao } from '../dinheiro';
 import { problemaDaTroca, type Direcao, type Troca } from '../troca';
 import type { Bd } from './bd';
+import { CONTA_INICIAL } from './contas';
 import { gravarDefinicao, lerDefinicao } from './definicoes';
 
 /** A carteira atual é sempre a soma de todos os movimentos. */
@@ -21,14 +22,17 @@ export async function gravarRecontagem(
   bd: Bd,
   contadas: Quantidades,
   agora: number,
+  /** A conta que ganha ou perde a diferença. */
+  conta = CONTA_INICIAL,
 ): Promise<{ acaoId: number; acerto: Quantidades }> {
   if (!saoValidas(contadas)) throw new Error('As quantidades têm de ser números inteiros, sem negativos.');
 
   return bd.transacao(async () => {
     const acerto = diferenca(await lerCarteira(bd), contadas);
-    const acaoId = await bd.correr("INSERT INTO acao (tipo, data, criada_em) VALUES ('recontagem', ?, ?)", [
+    const acaoId = await bd.correr("INSERT INTO acao (tipo, data, criada_em, conta_id) VALUES ('recontagem', ?, ?, ?)", [
       agora,
       agora,
+      conta,
     ]);
     await inserirContagem(bd, acaoId, contadas);
     await inserirLinhas(bd, acaoId, acerto);
@@ -36,11 +40,17 @@ export async function gravarRecontagem(
   });
 }
 
+/** O que um registo muda na carteira. Sem `conta`, é da inicial. */
+export interface NaCarteira {
+  troca: Troca;
+  conta?: number;
+}
+
 /** Um gasto (`sai`) ou um recebimento (`entra`) que não tem a ver com dívidas. */
 export async function gravarMovimento(
   bd: Bd,
   direcao: Direcao,
-  movimento: { valor: Centimos; descricao?: string; troca: Troca },
+  movimento: { valor: Centimos; descricao?: string } & NaCarteira,
   agora: number,
 ): Promise<{ acaoId: number }> {
   return bd.transacao(async () => {
@@ -50,7 +60,7 @@ export async function gravarMovimento(
       agora,
       agora,
     ]);
-    await mexerNaCarteira(bd, acaoId, direcao, movimento.valor, movimento.troca);
+    await mexerNaCarteira(bd, acaoId, direcao, movimento.valor, movimento);
     return { acaoId };
   });
 }
@@ -61,13 +71,14 @@ export async function mexerNaCarteira(
   acaoId: number,
   direcao: Direcao,
   valor: Centimos,
-  troca: Troca,
+  { troca, conta = CONTA_INICIAL }: NaCarteira,
   /** O que havia antes da ação. Por omissão, o que há agora. */
   carteira?: Quantidades,
 ): Promise<void> {
   if (!Number.isSafeInteger(valor) || valor <= 0) throw new Error('O valor tem de ser maior do que zero.');
   const problema = problemaDaTroca(direcao, valor, troca, carteira ?? (await lerCarteira(bd)));
   if (problema) throw new Error(problema);
+  await bd.correr('UPDATE acao SET conta_id = ? WHERE id = ?', [conta, acaoId]);
   await inserirLinhas(bd, acaoId, diferenca(troca.sai, troca.entra));
 }
 

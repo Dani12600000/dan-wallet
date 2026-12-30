@@ -54,6 +54,8 @@ export interface NovaDivida {
   juros?: Centimos;
   /** As notas e moedas, se o dinheiro passou pela carteira. */
   troca?: Troca;
+  /** De que conta é esse dinheiro. */
+  conta?: number;
 }
 
 /** O que fica gravado por uma ação, para se poder desfazer logo a seguir. */
@@ -165,7 +167,7 @@ export async function criarDivida(bd: Bd, nova: NovaDivida, agora: number): Prom
     );
     await inserirRegisto(bd, dividaId, acaoId, 'inicial', nova.valor);
     if (nova.juros) await inserirJuros(bd, dividaId, acaoId, nova.juros);
-    if (nova.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(nova.sentido), nova.valor, nova.troca);
+    if (nova.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(nova.sentido), nova.valor, { troca: nova.troca, conta: nova.conta });
     return { acaoId, dividaId };
   });
 }
@@ -175,7 +177,7 @@ export async function acrescentarExtra(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  opcoes: { motivo?: string; juros?: Centimos; troca?: Troca },
+  opcoes: { motivo?: string; juros?: Centimos; troca?: Troca; conta?: number },
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
@@ -184,7 +186,7 @@ export async function acrescentarExtra(
     const acaoId = await inserirAcao(bd, 'divida_extra', opcoes.motivo ?? null, agora);
     await inserirRegisto(bd, dividaId, acaoId, 'extra', valor);
     if (opcoes.juros) await inserirJuros(bd, dividaId, acaoId, opcoes.juros);
-    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(sentido), valor, opcoes.troca);
+    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoEmprestar(sentido), valor, { troca: opcoes.troca, conta: opcoes.conta });
     return { acaoId, dividaId };
   });
 }
@@ -197,7 +199,7 @@ export async function registarPagamento(
   bd: Bd,
   dividaId: number,
   valor: Centimos,
-  opcoes: { motivo?: string; excessoComoDivida?: boolean; troca?: Troca },
+  opcoes: { motivo?: string; excessoComoDivida?: boolean; troca?: Troca; conta?: number },
   agora: number,
 ): Promise<Gravado> {
   exigirValor(valor);
@@ -214,7 +216,7 @@ export async function registarPagamento(
       await criarContraria(bd, divida, acaoId, excesso);
     }
     // O dinheiro que passou de mãos é o pagamento todo, com o excesso.
-    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, opcoes.troca);
+    if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, { troca: opcoes.troca, conta: opcoes.conta });
     return { acaoId, dividaId };
   });
 }

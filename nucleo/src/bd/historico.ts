@@ -6,6 +6,7 @@ import { refazerCarteira, tituloDoItem, type ItemHistorico, type PassoCarteira }
 import type { Direcao, Troca } from '../troca';
 import type { Bd } from './bd';
 import { inserirContagem, inserirLinhas, mexerNaCarteira } from './carteira';
+import { conferirTransferencia } from './contas';
 import { ErroExcesso, criarContraria, direcaoAoEmprestar, direcaoAoPagar, exigirValor, inserirJuros, lerDivida } from './dividas';
 
 interface LinhaRegisto {
@@ -20,13 +21,23 @@ interface LinhaRegisto {
   pessoa: string;
 }
 
+type LinhaAcao = Omit<ItemHistorico, 'divida' | 'conta' | 'transferencia'> & {
+  contaId: number;
+  conta: string;
+  paraId: number | null;
+  para: string | null;
+  valor: Centimos | null;
+};
+
 /** Do mais recente para o mais antigo. Com `id`, só essa ação. */
 export async function lerHistorico(bd: Bd, id?: number): Promise<ItemHistorico[]> {
   const parametros = id === undefined ? [] : [id];
-  const acoes = await bd.ler<Omit<ItemHistorico, 'divida'>>(
-    `SELECT a.id, a.tipo, a.descricao, a.data, a.alterada_em AS alteradaEm,
+  const acoes = await bd.ler<LinhaAcao>(
+    `SELECT a.id, a.tipo, a.descricao, a.data, a.alterada_em AS alteradaEm, a.valor,
+            c.id AS contaId, c.nome AS conta, p.id AS paraId, p.nome AS para,
             (SELECT SUM(l.denominacao * l.diferenca) FROM acao_linha l WHERE l.acao_id = a.id) AS carteira
-     FROM acao a ${id === undefined ? '' : 'WHERE a.id = ?'} ORDER BY a.data DESC, a.id DESC`,
+     FROM acao a JOIN conta c ON c.id = a.conta_id LEFT JOIN conta p ON p.id = a.para_conta_id
+     ${id === undefined ? '' : 'WHERE a.id = ?'} ORDER BY a.data DESC, a.id DESC`,
     parametros,
   );
   const registos = await bd.ler<LinhaRegisto>(
@@ -48,7 +59,12 @@ export async function lerHistorico(bd: Bd, id?: number): Promise<ItemHistorico[]
     }
     divida[r.juros ? 'juros' : 'valor'] += r.valor;
   }
-  return acoes.map((a) => ({ ...a, divida: dividas.get(a.id) ?? null }));
+  return acoes.map(({ contaId, conta, paraId, para, valor, ...a }) => ({
+    ...a,
+    conta: { id: contaId, nome: conta },
+    transferencia: paraId === null ? null : { para: { id: paraId, nome: para! }, valor: valor! },
+    divida: dividas.get(a.id) ?? null,
+  }));
 }
 
 export interface DetalheRegisto extends ItemHistorico {
@@ -89,6 +105,10 @@ export interface Edicao {
   dataLimite?: string | null;
   /** Sem ela, o registo não mexe na carteira. Obrigatória em Gastei e Recebi. */
   troca?: Troca | null;
+  /** De que conta é o dinheiro. Sem ela, fica como estava. */
+  conta?: number;
+  /** Só numa transferência. */
+  para?: number;
   contagem?: Quantidades;
   excessoComoDivida?: boolean;
 }
@@ -107,6 +127,16 @@ export async function editarRegisto(bd: Bd, id: number, edicao: Edicao, agora: n
       agora,
       id,
     ]);
+
+    const conta = edicao.conta ?? item.conta.id;
+    if (item.transferencia) {
+      const para = edicao.para ?? item.transferencia.para.id;
+      const novo = edicao.valor ?? 0;
+      conferirTransferencia(conta, para, novo);
+      await bd.correr('UPDATE acao SET conta_id = ?, para_conta_id = ?, valor = ? WHERE id = ?', [conta, para, novo, id]);
+      return;
+    }
+    await bd.correr('UPDATE acao SET conta_id = ? WHERE id = ?', [conta, id]);
 
     if (item.tipo === 'recontagem') {
       if (!edicao.contagem || !saoValidas(edicao.contagem)) {
@@ -139,7 +169,7 @@ export async function editarRegisto(bd: Bd, id: number, edicao: Edicao, agora: n
       await refazerAcertos(bd);
       const antes = await lerCarteiraAntes(bd, edicao.data, id);
       try {
-        await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, edicao.troca, antes);
+        await mexerNaCarteira(bd, id, direcaoDoItem(item), valor, { troca: edicao.troca, conta }, antes);
       } catch (e) {
         if (edicao.data === item.data || !(e instanceof Error)) throw e;
         throw new Error(`Com a data de ${formatarDataHora(edicao.data)}: ${e.message}`);

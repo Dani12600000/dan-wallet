@@ -30,3 +30,12 @@ export async function lerBloqueio(bd: Bd): Promise<boolean> {
 export async function gravarBloqueio(bd: Bd, ligado: boolean): Promise<void> {
   await bd.transacao(() => gravarDefinicao(bd, 'bloqueio', ligado ? '1' : '0'));
 }
+
+/** Se os valores aparecem tapados, para mostrar a app a outras pessoas. */
+export async function lerEsconderValores(bd: Bd): Promise<boolean> {
+  return (await lerDefinicao(bd, 'esconder_valores')) === '1';
+}
+
+export async function gravarEsconderValores(bd: Bd, esconder: boolean): Promise<void> {
+  await bd.transacao(() => gravarDefinicao(bd, 'esconder_valores', esconder ? '1' : '0'));
+}

@@ -2,14 +2,18 @@ import { resumir, saoValidas, type Resumo } from '../carteira';
 import type { Sentido } from '../dividas';
 import type { Bd, Parametro } from './bd';
 import { lerCarteira } from './carteira';
+import { lerContas, type Conta } from './contas';
 import { lerTotaisDividas } from './dividas';
 import { MIGRACOES, migrar } from './migracoes';
 
+/** As que existem desde a primeira versão. */
+const PRIMEIRAS = ['pessoa', 'acao', 'acao_linha', 'contagem_linha', 'divida', 'divida_registo', 'definicao'] as const;
 /** Pela ordem em que têm de ser preenchidas. */
-const TABELAS = ['pessoa', 'acao', 'acao_linha', 'contagem_linha', 'divida', 'divida_registo', 'definicao'] as const;
+const TABELAS = ['conta', ...PRIMEIRAS] as const;
 
 export interface ResumoDados {
   carteira: Resumo;
+  contas: Conta[];
   dividas: Record<Sentido, number>;
   acoes: number;
   ultimaData: number | null;
@@ -19,6 +23,7 @@ export async function resumirDados(bd: Bd): Promise<ResumoDados> {
   const [acoes] = await bd.ler<{ n: number; ultima: number | null }>('SELECT COUNT(*) AS n, MAX(data) AS ultima FROM acao');
   return {
     carteira: resumir(await lerCarteira(bd)),
+    contas: await lerContas(bd),
     dividas: await lerTotaisDividas(bd),
     acoes: acoes?.n ?? 0,
     ultimaData: acoes?.ultima ?? null,
@@ -38,7 +43,7 @@ export async function prepararCopia(copia: Bd): Promise<void> {
     // Uma versão futura dá um erro próprio, em migrar.
     if (versao.user_version <= MIGRACOES.length) {
       const nomes = await copia.ler<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'");
-      if (!TABELAS.every((t) => nomes.some((n) => n.name === t))) throw invalida();
+      if (!PRIMEIRAS.every((t) => nomes.some((n) => n.name === t))) throw invalida();
     }
   } catch {
     throw invalida();

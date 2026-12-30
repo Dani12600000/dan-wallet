@@ -3,7 +3,7 @@ import { formatarData } from './datas';
 import { DENOMINACOES, formatarEuros, type Centimos, type Denominacao } from './dinheiro';
 import { chaveDoNome, type Sentido } from './dividas';
 
-export type TipoAcao = 'recontagem' | 'gasto' | 'recebimento' | 'divida_nova' | 'divida_extra' | 'divida_pagamento';
+export type TipoAcao = 'recontagem' | 'gasto' | 'recebimento' | 'divida_nova' | 'divida_extra' | 'divida_pagamento' | 'transferencia';
 
 export interface ItemHistorico {
   id: number;
@@ -13,6 +13,9 @@ export interface ItemHistorico {
   alteradaEm: number | null;
   /** O que a carteira ganhou ou perdeu, ou null se não mexeu nela. */
   carteira: Centimos | null;
+  /** De que conta é o que mudou na carteira. Numa transferência, de onde sai. */
+  conta: { id: number; nome: string };
+  transferencia: { para: { id: number; nome: string }; valor: Centimos } | null;
   divida: {
     id: number;
     pessoaId: number;
@@ -25,7 +28,8 @@ export interface ItemHistorico {
   } | null;
 }
 
-export function tituloDoItem({ tipo, divida }: Pick<ItemHistorico, 'tipo' | 'divida'>): string {
+export function tituloDoItem({ tipo, divida, conta, transferencia }: ItemHistorico): string {
+  if (transferencia) return `Passei de ${conta.nome} para ${transferencia.para.nome}`;
   if (tipo === 'gasto') return 'Gastei';
   if (tipo === 'recebimento') return 'Recebi';
   if (tipo === 'recontagem' || !divida) return 'Recontagem';
@@ -38,29 +42,40 @@ export function tituloDoItem({ tipo, divida }: Pick<ItemHistorico, 'tipo' | 'div
 
 /** Numa dívida é o valor dela, mesmo que a carteira não tenha mudado. */
 export function valorDoItem(item: ItemHistorico): Centimos {
-  return item.divida ? item.divida.valor + item.divida.juros : (item.carteira ?? 0);
+  return item.divida ? item.divida.valor + item.divida.juros : (item.transferencia?.valor ?? item.carteira ?? 0);
 }
 
-export type FiltroTipo = 'tudo' | 'gasto' | 'recebimento' | 'divida' | 'recontagem';
+/** O nome da conta, ou null se o registo não mexeu na carteira. */
+export function contaDoItem({ carteira, conta }: ItemHistorico): string | null {
+  return carteira === null ? null : conta.nome;
+}
+
+export type FiltroTipo = 'tudo' | 'gasto' | 'recebimento' | 'divida' | 'recontagem' | 'transferencia';
 
 export interface Filtro {
   texto: string;
   tipo: FiltroTipo;
   pessoaId: number | null;
+  contaId?: number | null;
 }
 
 /** Procura sem ligar a maiúsculas nem acentos, também em valores ("3,40") e datas. */
-export function filtrarHistorico(itens: readonly ItemHistorico[], { texto, tipo, pessoaId }: Filtro): ItemHistorico[] {
+export function filtrarHistorico(itens: readonly ItemHistorico[], { texto, tipo, pessoaId, contaId = null }: Filtro): ItemHistorico[] {
   const palavras = chaveDoNome(texto).split(' ').filter(Boolean);
   return itens.filter((item) => {
     if (tipo === 'divida' ? !item.divida : tipo !== 'tudo' && item.tipo !== tipo) return false;
     if (pessoaId !== null && item.divida?.pessoaId !== pessoaId) return false;
+    if (contaId !== null && !(item.carteira !== null && item.conta.id === contaId) && !contasDaTransferencia(item).includes(contaId)) return false;
     if (palavras.length === 0) return true;
     const onde = chaveDoNome(
-      [tituloDoItem(item), item.descricao, item.divida?.descricao, formatarEuros(valorDoItem(item)), formatarData(item.data)].join(' '),
+      [tituloDoItem(item), item.descricao, item.divida?.descricao, contaDoItem(item), formatarEuros(valorDoItem(item)), formatarData(item.data)].join(' '),
     );
     return palavras.every((p) => onde.includes(p));
   });
+}
+
+function contasDaTransferencia({ conta, transferencia }: ItemHistorico): number[] {
+  return transferencia ? [conta.id, transferencia.para.id] : [];
 }
 
 export interface PassoCarteira {
