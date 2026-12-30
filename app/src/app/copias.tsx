@@ -126,12 +126,11 @@ export default function Copias() {
 
 function Comparacao({ agora, copia }: { agora: ResumoDados; copia: ResumoDados }) {
   const escondidos = use(Escondidos);
-  const quantas = (n: number) => (escondidos ? '•' : String(n));
-  const linhas: [string, (r: ResumoDados) => string][] = [
+  const linhas: [nome: string, valor: (r: ResumoDados) => string, quantas?: boolean][] = [
     ['Na carteira', (r) => formatarEuros(r.carteira.total)],
     ['Contas', (r) => r.contas.map((c) => `${c.nome} ${formatarEuros(c.saldo)}`).join(' · ')],
-    ['Notas', (r) => quantas(r.carteira.notas.quantidade)],
-    ['Moedas', (r) => quantas(r.carteira.moedas.quantidade)],
+    ['Notas', (r) => String(r.carteira.notas.quantidade), true],
+    ['Moedas', (r) => String(r.carteira.moedas.quantidade), true],
     ['Devem-me', (r) => formatarEuros(r.dividas.devem_me)],
     ['Eu devo', (r) => formatarEuros(r.dividas.eu_devo)],
     ['Ações gravadas', (r) => String(r.acoes)],
@@ -139,14 +138,16 @@ function Comparacao({ agora, copia }: { agora: ResumoDados; copia: ResumoDados }
   ];
   return (
     <View style={{ gap: 14, marginTop: 8 }}>
-      {linhas.map(([nome, valor]) => {
+      {linhas.map(([nome, valor, quantas]) => {
+        // Compara antes de tapar, senão pareciam sempre iguais.
         const muda = valor(agora) !== valor(copia);
+        const mostrar = (r: ResumoDados) => (quantas && escondidos ? '•' : valor(r));
         return (
           <View key={nome} style={{ gap: 2 }}>
             <Texto tamanho="pequeno" suave>
               {nome}
             </Texto>
-            <Texto forte={muda}>{muda ? `${valor(agora)}  →  ${valor(copia)}` : `${valor(agora)} (igual)`}</Texto>
+            <Texto forte={muda}>{muda ? `${mostrar(agora)}  →  ${mostrar(copia)}` : `${mostrar(agora)} (igual)`}</Texto>
           </View>
         );
       })}
