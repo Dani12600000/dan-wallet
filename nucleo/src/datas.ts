@@ -24,10 +24,10 @@ export function formatarDia(dia: string): string {
 }
 
 /**
- * Lê "31/12/2026", "31/12/26" ou "31/12" (o próximo 31 de dezembro). Devolve
- * AAAA-MM-DD, ou null se a data não existir.
+ * Lê "31/12/2026", "31/12/26" ou "31/12", que é o próximo 31 de dezembro ou,
+ * com `passado`, o último. Devolve AAAA-MM-DD, ou null se a data não existir.
  */
-export function lerDia(texto: string, hoje: string): string | null {
+export function lerDia(texto: string, hoje: string, passado = false): string | null {
   const partes = /^(\d{1,2})[/.\- ](\d{1,2})(?:[/.\- ](\d{4}|\d{2}))?$/.exec(texto.trim());
   if (!partes) return null;
   const [, dia = '', mes = '', ano] = partes;
@@ -40,7 +40,17 @@ export function lerDia(texto: string, hoje: string): string | null {
 
   const anoAtual = Number(hoje.slice(0, 4));
   const esteAno = montar(anoAtual);
+  if (passado) return esteAno && esteAno <= hoje ? esteAno : montar(anoAtual - 1);
   return esteAno && esteAno >= hoje ? esteAno : montar(anoAtual + 1);
+}
+
+/** Muda o dia de um momento e mantém a hora, sem passar de `agora`. */
+export function mudarDia(momento: number, dia: string, agora: number): number {
+  if (dia === diaDe(momento)) return momento;
+  const [ano, mes, d] = dia.split('-').map(Number);
+  const novo = new Date(momento);
+  novo.setFullYear(ano!, mes! - 1, d!);
+  return dia === diaDe(agora) ? Math.min(novo.getTime(), agora) : novo.getTime();
 }
 
 /** "2026-12-29-2305", para nomes de ficheiros. */

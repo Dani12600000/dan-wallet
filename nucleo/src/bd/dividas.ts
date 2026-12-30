@@ -27,6 +27,7 @@ export interface Divida {
 export interface RegistoDivida {
   id: number;
   dividaId: number;
+  acaoId: number;
   tipo: TipoRegisto;
   valor: Centimos;
   /** 1 se for o juro de um valor inicial ou extra. */
@@ -100,7 +101,7 @@ export async function lerDivida(bd: Bd, id: number): Promise<Divida | null> {
 }
 
 const REGISTOS = `
-  SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data
+  SELECT r.id, r.divida_id AS dividaId, r.acao_id AS acaoId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data
   FROM divida_registo r JOIN acao a ON a.id = r.acao_id`;
 
 /** Do mais recente para o mais antigo. */
@@ -132,7 +133,7 @@ export async function lerPessoa(bd: Bd, id: number): Promise<FichaPessoa | null>
   if (!pessoa) return null;
   const dividas = await bd.ler<Divida>(`${DIVIDAS} WHERE p.id = ? GROUP BY d.id ORDER BY ultimaData DESC, d.id DESC`, [id]);
   const registos = await bd.ler<RegistoDivida & { sentido: Sentido }>(
-    `SELECT r.id, r.divida_id AS dividaId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data, d.sentido
+    `SELECT r.id, r.divida_id AS dividaId, r.acao_id AS acaoId, r.tipo, r.valor, r.juros, a.descricao AS motivo, a.data, d.sentido
      FROM divida_registo r JOIN acao a ON a.id = r.acao_id JOIN divida d ON d.id = r.divida_id
      WHERE d.pessoa_id = ? ORDER BY a.data DESC, r.id DESC`,
     [id],
@@ -210,12 +211,7 @@ export async function registarPagamento(
     const acaoId = await inserirAcao(bd, 'divida_pagamento', opcoes.motivo ?? null, agora);
     await inserirRegisto(bd, dividaId, acaoId, 'pagamento', abate);
     if (excesso > 0) {
-      const contraria = await bd.correr('INSERT INTO divida (pessoa_id, sentido, descricao) VALUES (?, ?, ?)', [
-        divida.pessoaId,
-        sentidoContrario(divida.sentido),
-        'Pagamento a mais',
-      ]);
-      await inserirRegisto(bd, contraria, acaoId, 'inicial', excesso);
+      await criarContraria(bd, divida, acaoId, excesso);
     }
     // O dinheiro que passou de mãos é o pagamento todo, com o excesso.
     if (opcoes.troca) await mexerNaCarteira(bd, acaoId, direcaoAoPagar(divida.sentido), valor, opcoes.troca);
@@ -223,7 +219,17 @@ export async function registarPagamento(
   });
 }
 
-async function inserirJuros(bd: Bd, dividaId: number, acaoId: number, juros: Centimos): Promise<void> {
+/** O que foi pago a mais fica como dívida no outro sentido. */
+export async function criarContraria(bd: Bd, divida: Divida, acaoId: number, excesso: Centimos): Promise<void> {
+  const contraria = await bd.correr('INSERT INTO divida (pessoa_id, sentido, descricao) VALUES (?, ?, ?)', [
+    divida.pessoaId,
+    sentidoContrario(divida.sentido),
+    'Pagamento a mais',
+  ]);
+  await inserirRegisto(bd, contraria, acaoId, 'inicial', excesso);
+}
+
+export async function inserirJuros(bd: Bd, dividaId: number, acaoId: number, juros: Centimos): Promise<void> {
   exigirValor(juros);
   await bd.correr("INSERT INTO divida_registo (divida_id, acao_id, tipo, valor, juros) VALUES (?, ?, 'extra', ?, 1)", [
     dividaId,
@@ -232,7 +238,7 @@ async function inserirJuros(bd: Bd, dividaId: number, acaoId: number, juros: Cen
   ]);
 }
 
-function exigirValor(valor: Centimos): void {
+export function exigirValor(valor: Centimos): void {
   if (!Number.isSafeInteger(valor) || valor <= 0) throw new Error('O valor tem de ser maior do que zero.');
 }
 

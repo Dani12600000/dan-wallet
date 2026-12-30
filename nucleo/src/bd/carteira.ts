@@ -29,13 +29,7 @@ export async function gravarRecontagem(
       agora,
       agora,
     ]);
-    for (const d of DENOMINACOES) {
-      await bd.correr('INSERT INTO contagem_linha (acao_id, denominacao, quantidade) VALUES (?, ?, ?)', [
-        acaoId,
-        d,
-        contadas[d] ?? 0,
-      ]);
-    }
+    await inserirContagem(bd, acaoId, contadas);
     await inserirLinhas(bd, acaoId, acerto);
     return { acaoId, acerto };
   });
@@ -67,14 +61,26 @@ export async function mexerNaCarteira(
   direcao: Direcao,
   valor: Centimos,
   troca: Troca,
+  /** O que havia antes da ação. Por omissão, o que há agora. */
+  carteira?: Quantidades,
 ): Promise<void> {
   if (!Number.isSafeInteger(valor) || valor <= 0) throw new Error('O valor tem de ser maior do que zero.');
-  const problema = problemaDaTroca(direcao, valor, troca, await lerCarteira(bd));
+  const problema = problemaDaTroca(direcao, valor, troca, carteira ?? (await lerCarteira(bd)));
   if (problema) throw new Error(problema);
   await inserirLinhas(bd, acaoId, diferenca(troca.sai, troca.entra));
 }
 
-async function inserirLinhas(bd: Bd, acaoId: number, mudancas: Quantidades): Promise<void> {
+export async function inserirContagem(bd: Bd, acaoId: number, contadas: Quantidades): Promise<void> {
+  for (const d of DENOMINACOES) {
+    await bd.correr('INSERT INTO contagem_linha (acao_id, denominacao, quantidade) VALUES (?, ?, ?)', [
+      acaoId,
+      d,
+      contadas[d] ?? 0,
+    ]);
+  }
+}
+
+export async function inserirLinhas(bd: Bd, acaoId: number, mudancas: Quantidades): Promise<void> {
   for (const d of DENOMINACOES) {
     const mudou = mudancas[d];
     if (!mudou) continue;

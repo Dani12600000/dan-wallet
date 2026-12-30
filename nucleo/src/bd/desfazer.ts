@@ -1,4 +1,5 @@
 import type { Bd } from './bd';
+import { apagarAcoes } from './historico';
 
 /**
  * Apaga a última ação e tudo o que ela gravou, na carteira e nas dívidas. Só
@@ -9,9 +10,6 @@ export async function desfazer(bd: Bd, acaoId: number): Promise<void> {
     const [ultima] = await bd.ler<{ id: number | null }>('SELECT MAX(id) AS id FROM acao');
     if (ultima?.id !== acaoId) throw new Error('Já não é a última ação, por isso não a posso desfazer.');
 
-    await bd.correr('DELETE FROM acao WHERE id = ?', [acaoId]);
-    await bd.executar(`
-      DELETE FROM divida WHERE id NOT IN (SELECT divida_id FROM divida_registo);
-      DELETE FROM pessoa WHERE id NOT IN (SELECT pessoa_id FROM divida);`);
+    await apagarAcoes(bd, [acaoId]);
   });
 }
