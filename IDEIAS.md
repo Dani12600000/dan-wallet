@@ -4,4 +4,4 @@ O que for surgindo pelo caminho. Nada daqui é feito sem ser pedido.
 
 - Mostrar "Última cópia: há X dias" nas definições.
 - Ligar os juros sozinhos quando a última dívida dessa pessoa os teve.
-- **Pedido para depois da fase 5:** separar o dinheiro da carteira por contas (o meu, o do clube de Desbravadores, …), podendo acrescentar e apagar contas. Por acertar: se cada conta tem as suas próprias notas e moedas ou só um valor.
+- **Pedido para depois da fase 5:** separar o dinheiro da carteira por contas (o meu, o do clube de Desbravadores, …), podendo acrescentar e apagar contas. O dinheiro anda misturado: as notas e moedas contam-se uma vez para a carteira toda, e cada conta guarda só um valor. A soma das contas tem de dar o total da carteira.
