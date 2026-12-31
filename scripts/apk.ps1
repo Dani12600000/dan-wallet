@@ -69,6 +69,9 @@ try {
     }
     Push-Location android
     try {
+      # O Gradle so ve mudancas em app/. Sem isto, uma mudanca so em nucleo/ nao entrava no APK.
+      $pacote = Join-Path $app 'android\app\build\generated\assets\react'
+      if (Test-Path $pacote) { Remove-Item $pacote -Recurse -Force -Confirm:$false }
       # useLegacyPackaging comprime as bibliotecas nativas: o APK fica com quase metade do tamanho.
       Invoke-Passo 'Compilar' { .\gradlew.bat :app:assembleRelease --init-script "$Copia\scripts\caminhos-curtos.gradle" "-PreactNativeArchitectures=$Abi" "-Pexpo.useLegacyPackaging=true" --max-workers=2 --no-daemon --console=plain }
     } finally { Pop-Location }

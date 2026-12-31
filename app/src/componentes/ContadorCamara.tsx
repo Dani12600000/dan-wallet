@@ -9,9 +9,8 @@ import {
   formatarEuros,
   nomeDenominacao,
   pecasDe,
+  pecasEm,
   porPeca,
-  reconhecer,
-  temCerteza,
   total,
   type Denominacao,
   type Peca,
@@ -75,10 +74,9 @@ export function ContadorCamara({ titulo, esperado, acoes, aoFechar }: Props) {
     const foto = await camara.current?.tirar();
     if (!foto) return;
     // Só o que está nesta imagem, mas com a opinião que já se formou sobre cada peça.
-    const agora = acompanhar(seguidas.current, foto.caixas);
-    const vistas = agora.lista.filter((s) => temCerteza(s) && foto.caixas.some((c) => Math.hypot(c.x - s.x, c.y - s.y) < 0.06));
+    const pecas = pecasEm(acompanhar(seguidas.current, foto.caixas), foto.caixas);
     setLanterna(false);
-    setParada({ uri: foto.uri, pecas: reconhecer(vistas), corrigida: false });
+    setParada({ uri: foto.uri, pecas, corrigida: false });
   };
 
   const continuar = () => {

@@ -27,7 +27,7 @@ private const val MINIMO = 0.25f
 
 /**
  * Vê o dinheiro numa imagem, sem internet. Um modelo (contador.onnx) encontra as notas e moedas na imagem
- * reduzida; o outro (moedas.onnx) diz o valor de cada moeda, vista de perto na imagem inteira.
+ * reduzida; o outro (moedas.onnx) diz o valor de cada moeda, vista de perto na imagem inteira, ou que afinal não é uma.
  */
 class Detetor(context: Context) : AutoCloseable {
   private val ambiente = OrtEnvironment.getEnvironment()
@@ -67,7 +67,11 @@ class Detetor(context: Context) : AutoCloseable {
     }
     val valores = correr(moedas, recortes, redondas.size, LADO, LADO)
     for ((i, c) in redondas.withIndex()) {
-      c.pontos = List(c.pontos.size) { k -> if (k < MOEDAS) valores[i * MOEDAS + k] else 0f }
+      val inicio = i * (MOEDAS + 1)
+      // A última resposta é "não é nenhuma": tira certeza de haver ali dinheiro.
+      val moeda = max(0.001f, 1 - valores[inicio + MOEDAS])
+      c.confianca *= moeda
+      c.pontos = List(c.pontos.size) { k -> if (k < MOEDAS) valores[inicio + k] / moeda else 0f }
     }
   }
 
@@ -100,7 +104,7 @@ class Detetor(context: Context) : AutoCloseable {
     }
   )
 
-  private class Caixa(val confianca: Float, val x: Float, val y: Float, val w: Float, val h: Float, var pontos: List<Float>)
+  private class Caixa(var confianca: Float, val x: Float, val y: Float, val w: Float, val h: Float, var pontos: List<Float>)
 
   private fun filtrar(v: FloatArray): List<Caixa> {
     val todas = (v.indices step COLUNAS).mapNotNull { i ->

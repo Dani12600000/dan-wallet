@@ -13,6 +13,10 @@ class Cenas:
     def __init__(self, tamanho, exemplos=()):
         lista = json.loads((PRONTO / 'lista.json').read_text(encoding='utf8'))
         self.fotos = lista['treino'] + [*exemplos]
+        self.vazias = lista['vazias']
+        # As que o modelo já confundiu aparecem mais vezes.
+        enganos = PRONTO / 'enganos.json'
+        self.enganosas = list(json.loads(enganos.read_text(encoding='utf8'))) if enganos.exists() else self.vazias
         self.tamanho = tamanho
         self.recortes = {}
         self.por_classe = {c: [] for c in range(len(CLASSES))}
@@ -25,7 +29,8 @@ class Cenas:
 
     def __getitem__(self, i):
         random.seed(); np.random.seed(random.randrange(2**32))
-        im, caixas = self.composta() if random.random() < 0.55 else self.a_serio()
+        sorte = random.random()
+        im, caixas = (self.vazia(), []) if sorte < 0.25 else self.composta() if sorte < 0.65 else self.a_serio()
         im = estragar(im)
         rotulos = np.zeros((60, 5), np.float32)
         for k, c in enumerate(caixas[:60]):
@@ -35,9 +40,21 @@ class Cenas:
     def ler(self, f):
         return cv2.imread(str(PRONTO / f['imagem']))
 
+    def vazia(self):
+        """Uma fotografia sem dinheiro, inteira ou só um bocado, para aprender o que não o é."""
+        im = cv2.imread(str(PRONTO / random.choice(self.enganosas if random.random() < 0.6 else self.vazias)))
+        H, W = im.shape[:2]
+        w = min(W, H * LARGURA / ALTURA) * random.uniform(0.45, 1); h = w * ALTURA / LARGURA
+        x, y = random.uniform(0, W - w), random.uniform(0, H - h)
+        im = cv2.resize(im[int(y): int(y + h), int(x): int(x + w)], (LARGURA, ALTURA), interpolation=cv2.INTER_AREA)
+        return im[:, ::-1].copy() if random.random() < 0.5 else im
+
     def fundo(self):
         """Um pedaço sem dinheiro de uma fotografia, ou uma cor com textura."""
-        if random.random() < 0.75:
+        sorte = random.random()
+        if sorte < 0.4:
+            return self.vazia()
+        if sorte < 0.85:
             f = random.choice(self.fotos); im = self.ler(f); H, W = im.shape[:2]
             for _ in range(12):
                 w = random.uniform(0.2, 0.7) * W; h = min(H, w * ALTURA / LARGURA)
@@ -64,7 +81,10 @@ class Cenas:
         im = self.ler(f); H, W = im.shape[:2]
         _, x, y, w, h = f['caixas'][k]
         p = im[max(0, round((y - h / 2) * H)): round((y + h / 2) * H), max(0, round((x - w / 2) * W)): round((x + w / 2) * W)]
-        return p.copy(), w * W / max(1, h * H)
+        # Ficam em memória, em cada processo: maiores do que isto, esgotavam-na.
+        k = min(1, 320 / max(1, *p.shape[:2]))
+        p = cv2.resize(p, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 and min(p.shape[:2]) > 8 else p.copy()
+        return p, w * W / max(1, h * H)
 
     def composta(self):
         im = self.fundo(); caixas = []; ocupado = []

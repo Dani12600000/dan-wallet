@@ -26,7 +26,8 @@ def main():
     com, sem = [], []
     for n, p in m.named_parameters():
         (com if p.ndim > 1 else sem).append(p)
-    ritmo = 2e-3
+    # A continuar, não se desfaz o que já se sabe.
+    ritmo = 8e-4 if '--continuar' in sys.argv else 2e-3
     o = torch.optim.AdamW([{'params': com, 'weight_decay': 5e-4}, {'params': sem, 'weight_decay': 0}], lr=ritmo)
     escala = torch.amp.GradScaler('cuda')
     fila = multiprocessing.Queue(8)

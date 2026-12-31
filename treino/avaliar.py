@@ -25,7 +25,10 @@ def medir(correr, minimo=0.4):
     for n, g in grupos.items():
         print(f"{n:6} encontradas {g['encontradas']}/{g['objetos']}  certas {g['certas']}  a mais {g['a_mais']}  total certo {g['total_certo']}/{g['imagens']}")
     print('trocas', trocas.most_common(8), flush=True)
-    return sum(g['certas'] - g['a_mais'] for g in grupos.values()) / sum(g['objetos'] for g in grupos.values()), tudo
+    lista = json.loads((PRONTO / 'lista.json').read_text(encoding='utf8'))['vazias_medir']
+    enganos = sum(bool(filtrar(correr(encaixar(cv2.imread(str(PRONTO / n)))[0].transpose(2, 0, 1).astype(np.float32)[None])[0], minimo)) for n in lista)
+    print(f'sem dinheiro: enganou-se em {enganos} de {len(lista)} fotografias', flush=True)
+    return sum(g['certas'] - g['a_mais'] for g in grupos.values()) / sum(g['objetos'] for g in grupos.values()) - enganos / len(lista), tudo
 
 
 if __name__ == '__main__':

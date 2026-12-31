@@ -1,5 +1,5 @@
 """Junta os conjuntos descarregados num só formato: pronto/lista.json e as imagens ao lado."""
-import io, json, re
+import io, json, re, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageOps
 from comum import CLASSES, PASTA, PRONTO
@@ -96,6 +96,18 @@ def caras():
     return lista
 
 
+def vazias():
+    """Fotografias do dia a dia, sem dinheiro. As últimas ficam para medir os enganos."""
+    nomes = []
+    (PRONTO / 'vazias').mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(D / 'vazias/val2017.zip') as z:
+        for n in sorted(z.namelist()):
+            if n.endswith('.jpg'):
+                nome = 'vazias/' + n.rsplit('/', 1)[1]
+                (PRONTO / nome).write_bytes(z.read(n)); nomes.append(nome)
+    return {'vazias': nomes[:4000], 'vazias_medir': nomes[4000:4300], 'vazias_teste': nomes[4300:]}
+
+
 if __name__ == '__main__':
     saida = {'treino': [], 'teste': []}
     with ThreadPoolExecutor(6) as p:
@@ -103,6 +115,7 @@ if __name__ == '__main__':
             saida[parte].append(r)
     print('marcas corrigidas:', sum(corrigir(saida[p]) for p in ('treino', 'teste')))
     saida['caras'] = caras()
+    saida.update(vazias())
     PRONTO.mkdir(exist_ok=True)
     (PRONTO / 'lista.json').write_text(json.dumps(saida), encoding='utf8')
     print({k: len(v) for k, v in saida.items()}, saida['caras'][:3])

@@ -13,12 +13,12 @@ GUARDADO = 160  # os recortes guardam-se maiores, com margem para rodar e mexer
 
 
 class Moedas(nn.Module):
-    """Recebe N x 3 x LADO x LADO (BGR, 0 a 255) e devolve as probabilidades das 8 moedas."""
+    """Recebe N x 3 x LADO x LADO (BGR, 0 a 255) e devolve as probabilidades das 8 moedas e, no fim, de não ser nenhuma."""
 
     def __init__(self, base):
         super().__init__()
         self.base = base.backbone.backbone
-        self.fim = nn.Sequential(nn.Dropout(0.2), nn.Linear(256, MOEDAS))
+        self.fim = nn.Sequential(nn.Dropout(0.2), nn.Linear(256, MOEDAS + 1))
 
     def pontos(self, x):
         return self.fim(self.base(x)['dark5'].mean((2, 3)))
@@ -50,6 +50,21 @@ def das_caras():
         if len(vistas) == 1 and vistas[0][0] < MOEDAS:
             _, _, x, y, w, h = vistas[0]
             yield recortar(im, x / k, y / k, w / k, h / k, GUARDADO, 1.4), CLASSES.index(int(n) * valor[f['value'][len(n):]])
+
+
+def do_que_nao_e():
+    """O que o modelo principal já tomou por moeda, e bocados ao acaso."""
+    import random
+    random.seed(1)
+    achados = json.loads((PRONTO / 'enganos.json').read_text(encoding='utf8'))
+    for nome, caixas in achados.items():
+        im = cv2.imread(str(PRONTO / nome))
+        for c, _, x, y, w, h in caixas[:6]:
+            if c < MOEDAS:
+                yield recortar(im, x, y, w, h, GUARDADO, 1.4), MOEDAS
+        if random.random() < 0.5:
+            H, W = im.shape[:2]; t = random.uniform(0.08, 0.4) * min(H, W)
+            yield recortar(im, random.uniform(0, W), random.uniform(0, H), t, t, GUARDADO, 1.4), MOEDAS
 
 
 def mexer(x):
@@ -87,12 +102,14 @@ def main():
     torch.manual_seed(1)
     lista = json.loads((PRONTO / 'lista.json').read_text(encoding='utf8'))['treino'] + exemplos() * 4
     fotos, caras = list(das_fotografias(lista)), list(das_caras())
-    print(f'{len(fotos)} moedas de fotografias, {len(caras)} faces', flush=True)
-    x = torch.from_numpy(np.stack([p for p, _ in fotos + caras])).permute(0, 3, 1, 2).cuda()
-    y = torch.tensor([c for _, c in fotos + caras]).cuda()
+    nada = list(do_que_nao_e())[:4000]
+    print(f'{len(fotos)} moedas de fotografias, {len(caras)} faces, {len(nada)} que não são moedas', flush=True)
+    x = torch.from_numpy(np.stack([p for p, _ in fotos + caras + nada])).permute(0, 3, 1, 2).cuda()
+    y = torch.tensor([c for _, c in fotos + caras + nada]).cuda()
     # Cada valor aparece o mesmo número de vezes, e as fotografias a sério contam mais.
-    peso = 1 / torch.bincount(y[: len(fotos)], minlength=MOEDAS).float()[y] / MOEDAS
+    peso = 1 / torch.bincount(y[: len(fotos)], minlength=MOEDAS + 1).float()[y] / MOEDAS
     peso[len(fotos):] = 0.35 / max(1, len(caras))
+    peso[len(fotos) + len(caras):] = 0.5 / len(nada)
     m = Moedas(modelo(PASTA / 'modelo.pth')).cuda().to(memory_format=torch.channels_last)
     o = torch.optim.AdamW(m.parameters(), 1e-3, weight_decay=0.02)
     ritmo = torch.optim.lr_scheduler.OneCycleLR(o, 2e-3, total_steps=passos, pct_start=0.1)

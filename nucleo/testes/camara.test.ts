@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASSES, NADA, acompanhar, conferir, contarPecas, pecasDe, reconhecer, type Caixa, type Denominacao } from '../src/index';
+import { CLASSES, NADA, acompanhar, conferir, contarPecas, pecasDe, pecasEm, reconhecer, type Caixa, type Denominacao } from '../src/index';
 
 const DIAMETRO: Record<number, number> = { 1: 16.25, 2: 18.75, 5: 21.25, 10: 19.75, 20: 22.25, 50: 24.25, 100: 23.25, 200: 25.75 };
 
@@ -34,7 +34,26 @@ describe('câmara', () => {
     const certa = moeda(10, 0.5, 0.5);
     const errada = { ...certa, pontos: moeda(20, 0, 0).pontos };
     expect(contarPecas(ver([...repetir(5, [certa]), [errada]]))).toEqual({ 10: 1 });
-    expect(contarPecas(ver([...repetir(5, [certa]), ...repetir(5, [errada])]))).toEqual({ 20: 1 });
+    // Mas se for sempre assim, é porque a moeda é outra.
+    expect(contarPecas(ver([...repetir(5, [certa]), ...repetir(15, [errada])]))).toEqual({ 20: 1 });
+  });
+
+  it('uma moeda duvidosa não anda a trocar de valor', () => {
+    const dez = moeda(10, 0.5, 0.5, { 10: 0.5, 50: 0.4 });
+    const cinquenta = { ...dez, pontos: moeda(50, 0, 0, { 10: 0.35, 50: 0.6 }).pontos };
+    const imagens = [...repetir(6, [dez]), ...Array.from({ length: 40 }, (_, i) => (i % 8 < 5 ? [cinquenta] : [dez]))];
+    let seguidas = NADA;
+    const valores = imagens.flatMap((im) => pecasDe((seguidas = acompanhar(seguidas, im))).map((p) => p.denominacao));
+    expect(valores).toHaveLength(imagens.length - 1);
+    expect(new Set(valores)).toEqual(new Set([10]));
+    // Ao parar fica o que se estava a ver, mesmo que a última imagem diga outra coisa.
+    expect(pecasEm(acompanhar(seguidas, [cinquenta]), [cinquenta])).toMatchObject([{ denominacao: 10 }]);
+  });
+
+  it('ao parar só conta o que está na última imagem', () => {
+    const duas = repetir(6, [moeda(100, 0.3, 0.3), moeda(200, 0.7, 0.7)]).reduce(acompanhar, NADA);
+    const ultima = [moeda(100, 0.3, 0.3)];
+    expect(contarPecas(pecasEm(acompanhar(duas, ultima), ultima))).toEqual({ 100: 1 });
   });
 
   it('não conta o que o modelo quase não reconhece', () => {
@@ -46,7 +65,11 @@ describe('câmara', () => {
     const duvidosa = moeda(10, 0.2, 0.2, { 10: 0.4, 20: 0.5 });
     expect(contarPecas(reconhecer([duvidosa]))).toEqual({ 20: 1 });
     expect(contarPecas(reconhecer([duvidosa, moeda(100, 0.6, 0.6), moeda(50, 0.8, 0.3)]))).toEqual({ 10: 1, 50: 1, 100: 1 });
-    // Mas não contra uma certeza: pode estar inclinada ou mais perto.
+    // Com muitas moedas à volta, o tamanho vence até uma certeza do modelo.
+    const teimosa = moeda(10, 0.1, 0.4, { 10: 0.01, 50: 0.9 });
+    const outras = [moeda(200, 0.3, 0.1), moeda(100, 0.7, 0.1), moeda(50, 0.5, 0.3), moeda(20, 0.8, 0.3), moeda(200, 0.5, 0.5), moeda(50, 0.7, 0.6), moeda(100, 0.3, 0.7)];
+    expect(reconhecer([teimosa, ...outras])[0]!.denominacao).toBe(10);
+    // Com poucas não: pode estar inclinada ou mais perto.
     const perto = { ...moeda(1, 0.2, 0.2), w: 0.16, h: 0.12 };
     expect(contarPecas(reconhecer([perto, moeda(100, 0.6, 0.6), moeda(50, 0.8, 0.3)]))).toEqual({ 1: 1, 50: 1, 100: 1 });
   });
