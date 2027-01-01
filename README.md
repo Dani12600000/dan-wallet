@@ -2,6 +2,17 @@
 
 Uma carteira para o dinheiro físico: quantas notas e moedas tens, quanto somam, e quem deve a quem. Os teus dados ficam no teu telemóvel. Não há contas, nem login, nem servidores. A única coisa que vai à internet é a pergunta ao GitHub se há uma versão nova, e não leva nada teu.
 
+## Descarregar
+
+Está tudo na [última versão](https://github.com/Dani12600000/dan-wallet/releases/latest), em "Assets":
+
+- **Telemóvel Android:** o ficheiro que acaba em `android.apk`. Precisa do Android 7 ou mais recente e de um processador de 64 bits, como têm quase todos. O telemóvel pede autorização para instalar, por não vir da Play Store.
+- **Windows:** `windows.exe`.
+- **Linux:** `linux.deb` (Ubuntu, Debian e Mint) ou `linux.AppImage` (os outros).
+- **Mac:** `mac-arm64.dmg` (Apple Silicon, M1 ou mais recente) ou `mac-x64.dmg` (Intel).
+
+O programa do computador é opcional. Ainda não é assinado, por isso o sistema avisa da primeira vez: vê [No computador](#no-computador).
+
 ## De onde vem
 
 Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet. Servia só para eu saber quanto dinheiro trazia comigo e o que me deviam. Foi crescendo, e achei melhor deixá-la pública, para quem lhe quiser dar uso.
@@ -60,7 +71,7 @@ O primeiro corre os testes, faz o APK e cria no GitHub uma release em rascunho, 
 
 Instala o programa e abre-o: pede a palavra-passe das cópias, que escolhes da primeira vez. Na app, Definições → Computador → Emparelhar lê o QR que está em "Telemóvel", uma única vez.
 
-O programa ainda não é assinado, por isso o sistema avisa antes de o abrir pela primeira vez. No Windows, carrega em "Mais informações" e depois em "Executar mesmo assim". Se a firewall perguntar, deixa-o receber ligações na tua rede.
+O programa ainda não é assinado, por isso o sistema avisa antes de o abrir pela primeira vez. No Windows, carrega em "Mais informações" e depois em "Executar mesmo assim". No Mac, tenta abri-lo uma vez e autoriza-o em Definições do Sistema → Privacidade e Segurança. Se a firewall perguntar, deixa-o receber ligações na tua rede.
 
 A partir daí ligam-se sozinhos, com a app e o programa abertos, pela rede ou, se ela falhar, por Bluetooth: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
 
