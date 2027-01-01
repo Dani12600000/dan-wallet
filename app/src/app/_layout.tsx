@@ -12,7 +12,7 @@ export default function Raiz() {
       <StatusBar style="auto" />
       <Bloqueio>
         <FornecedorComputador>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: cores.fundo } }} />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: cores.topo } }} />
         </FornecedorComputador>
       </Bloqueio>
     </FornecedorBd>

@@ -2,6 +2,11 @@
 
 O texto de cada versão aparece na app e na página da release. A versão que vai sair fica em cima.
 
+## 0.16.0
+
+- Aspeto novo, no telemóvel e no computador: a app é agora uma carteira aberta, com as tuas notas a sair do bolso e as contas como cartões.
+- Logótipo novo.
+
 ## 0.15.0
 
 - A app encontra o computador sozinha na rede, mesmo que ele mude de endereço.

@@ -10,7 +10,7 @@ const espera = (marcas: Marcas | undefined, c: Conta) => !!marcas?.contasAEspera
 /** Sem `marcas`, é uma cópia antiga: cada conta abre o histórico dela, que é o que há para ver. */
 export function listaDeContas(contas: Conta[], sufixo: string, marcas?: Marcas): Html {
   const endereco = (c: Conta) => (marcas ? `/conta?id=${encodeURIComponent(marcas.conta(c.id))}` : `/historico?conta=${c.id}${sufixo.replace('?', '&')}`);
-  return html`${contas.map((c) => html`<a class="linha" href="${endereco(c)}"><span>${c.nome} ${espera(marcas, c)}</span> ${saldoDe(c)}</a>`)}`;
+  return html`<div class="ranhuras">${contas.map((c) => html`<a href="${endereco(c)}"><span>${c.nome} ${espera(marcas, c)}</span> ${saldoDe(c)}</a>`)}</div>`;
 }
 
 export async function paginaContas(bd: Bd, sufixo: string, marcas?: Marcas): Promise<Html> {

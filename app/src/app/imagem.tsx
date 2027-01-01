@@ -10,7 +10,7 @@ import { Ecra } from '../componentes/Ecra';
 import { SoComValores } from '../componentes/SoComValores';
 import { Texto } from '../componentes/Texto';
 import { partilhar } from '../partilhar';
-import { claro } from '../tema';
+import { papel } from '../tema';
 
 /** Mostra a imagem tal como vai ser enviada. Recebe `divida` ou `pessoa`. */
 export default function Imagem() {
@@ -50,7 +50,7 @@ function Conteudos() {
         </View>
       }
     >
-      {/* Sempre no tema claro e com o mesmo tamanho de letra, para a imagem não depender do telemóvel. */}
+      {/* Sempre em papel branco e com o mesmo tamanho de letra, para a imagem não depender do telemóvel. */}
       <View ref={cartao} collapsable={false} style={estilos.cartao}>
         <Letra tamanho="titulo">{dados.frase}</Letra>
         {dados.valor !== null && (
@@ -83,11 +83,11 @@ function Conteudos() {
 }
 
 function Letra({ apagada, ...resto }: ComponentProps<typeof Texto> & { apagada?: boolean }) {
-  return <Texto allowFontScaling={false} style={{ color: apagada ? claro.textoSuave : claro.texto }} {...resto} />;
+  return <Texto allowFontScaling={false} style={{ color: apagada ? papel.textoSuave : papel.texto }} {...resto} />;
 }
 
 const estilos = StyleSheet.create({
-  cartao: { backgroundColor: claro.cartao, padding: 24, gap: 10 },
+  cartao: { backgroundColor: papel.fundo, padding: 24, gap: 10 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  risco: { height: 1, backgroundColor: claro.contorno, marginVertical: 4 },
+  risco: { height: 1, backgroundColor: papel.contorno, marginVertical: 4 },
 });

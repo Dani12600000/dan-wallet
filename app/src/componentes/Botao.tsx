@@ -14,8 +14,8 @@ interface Props {
 
 export function Botao({ texto, aoTocar, secundario, perigo, desativado, estilo }: Props) {
   const cores = useCores();
-  const fundo = perigo ? 'transparent' : secundario ? cores.botao : cores.principal;
-  const letra = perigo ? cores.erro : secundario ? cores.texto : cores.sobrePrincipal;
+  const fundo = perigo ? 'transparent' : secundario || desativado ? cores.botao : cores.principal;
+  const letra = perigo ? cores.erro : desativado ? cores.textoSuave : secundario ? cores.texto : cores.sobrePrincipal;
   return (
     <Pressable
       accessibilityRole="button"
@@ -24,8 +24,8 @@ export function Botao({ texto, aoTocar, secundario, perigo, desativado, estilo }
       onPress={aoTocar}
       style={({ pressed }) => [
         estilos.botao,
-        { backgroundColor: fundo, opacity: desativado ? 0.4 : pressed ? 0.75 : 1 },
-        perigo && { borderWidth: 1, borderColor: cores.erro },
+        { backgroundColor: fundo, opacity: desativado ? 0.7 : pressed ? 0.75 : 1 },
+        perigo && { borderWidth: 1.5, borderColor: cores.erro },
         estilo,
       ]}
     >
@@ -37,5 +37,5 @@ export function Botao({ texto, aoTocar, secundario, perigo, desativado, estilo }
 }
 
 const estilos = StyleSheet.create({
-  botao: { minHeight: 60, borderRadius: 16, paddingHorizontal: 20, justifyContent: 'center' },
+  botao: { minHeight: 60, borderRadius: 18, paddingHorizontal: 20, justifyContent: 'center' },
 });

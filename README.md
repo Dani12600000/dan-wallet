@@ -105,6 +105,10 @@ Precisa de uma placa NVIDIA e das imagens e ferramentas em `%USERPROFILE%\.carte
 
 O modelo vem do [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0). As imagens são dos conjuntos `davidemartinelli710/euro-coins-and-bills` (MIT) e `janstaffa/euro-coins-dataset` (Apache 2.0), no Kaggle, e `3v3r51nc3/eurocoin-vision-dataset` (MIT), no Hugging Face. As notas de 100 e 200 € vêm sobretudo de `angelocao339/money-count-corr1` (Apache 2.0), no Kaggle, com várias marcas corrigidas em `preparar.py`. As imagens oficiais das notas, com a palavra «specimen», são do [Banco Central Europeu](https://www.ecb.europa.eu/euro/banknotes/images/html/index.pt.html) e servem só para compor cenas de treino. As fotografias de 200 e 500 € com que se mede são da [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Euro_banknotes), e não entram no treino. As fotografias sem dinheiro são do conjunto [COCO](https://cocodataset.org) (val2017), só para treinar.
 
+## Aspeto
+
+As cores estão em `app/src/tema.ts` e repetem-se em `pc/src/estilo.ts`. A letra é a [Gabarito](https://github.com/naipefoundry/gabarito) (SIL Open Font License 1.1): a app leva a do pacote `@expo-google-fonts/gabarito`, e o programa leva a de `pc/src/letra.ts`, que se gera com `python scripts/letra.py`.
+
 ## Chave de assinatura
 
 A app a sério é assinada com a chave em `%USERPROFILE%\.dan-wallet` (`chave.p12` e `chave.properties`). Nunca entra no Git. Sem ela não é possível atualizar a app instalada, por isso guarda uma cópia da pasta inteira fora deste computador. `scripts/impressao-da-chave.txt` é pública e serve só para confirmar que a chave é a certa.
@@ -112,3 +116,7 @@ A app a sério é assinada com a chave em `%USERPROFILE%\.dan-wallet` (`chave.p1
 ## Base de dados
 
 As migrações estão em `nucleo/src/bd/migracoes.ts`. Uma migração já instalada num telemóvel nunca se altera: acrescenta-se outra.
+
+## Licença
+
+O código tem a licença [MIT](LICENSE): podes usá-lo, mudá-lo e partilhá-lo, desde que mantenhas o nome do autor. A letra e o modelo de base da câmara têm as licenças deles, indicadas em [Aspeto](#aspeto) e em [Câmara](#câmara).

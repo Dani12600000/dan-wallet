@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { formatarEuros, gravarMovimento, total, type Direcao, type Quantidades } from 'nucleo';
 import { useBd, useGravar } from '../bd/contexto';
 import { Botao } from '../componentes/Botao';
@@ -49,16 +50,22 @@ export default function Movimento() {
           />
         </>
       }
+      alto={
+        <View style={estilos.alto}>
+          <CampoValor texto={texto} aoMudar={setTexto} semFoco={!!contado} />
+          <EscolherConta contas={contas} conta={conta} aoMudar={mudarConta} muda={(gastei ? -1 : 1) * (valor ?? 0)} />
+          <Campo
+            nome="Descrição (opcional)"
+            value={descricao}
+            onChangeText={setDescricao}
+            placeholder={gastei ? 'café' : 'mesada'}
+          />
+        </View>
+      }
     >
-      <CampoValor texto={texto} aoMudar={setTexto} semFoco={!!contado} />
-      <EscolherConta contas={contas} conta={conta} aoMudar={mudarConta} muda={(gastei ? -1 : 1) * (valor ?? 0)} />
-      <Campo
-        nome="Descrição (opcional)"
-        value={descricao}
-        onChangeText={setDescricao}
-        placeholder={gastei ? 'café' : 'mesada'}
-      />
       <ListaTroca estado={estado} />
     </Ecra>
   );
 }
+
+const estilos = StyleSheet.create({ alto: { paddingHorizontal: 20, paddingBottom: 16, gap: 12 } });

@@ -82,7 +82,7 @@ export function LeitorQr({ titulo, aFazer, aoLer, aoVoltar }: Props) {
 }
 
 const estilos = StyleSheet.create({
-  conteudo: { flex: 1, padding: 20, paddingTop: 8, gap: 16 },
+  conteudo: { flex: 1, padding: 24, paddingTop: 8, gap: 16 },
   camara: { flex: 1, borderRadius: 16, overflow: 'hidden' },
   meio: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
 });

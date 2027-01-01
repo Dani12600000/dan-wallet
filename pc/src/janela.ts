@@ -12,7 +12,7 @@ let programa: Programa | null = null;
 let janela: BrowserWindow | null = null;
 
 /** As cores do fundo em estilo.ts, para a janela não piscar a branco ao abrir. */
-const fundo = () => (nativeTheme.shouldUseDarkColors ? '#101513' : '#F4F5F2');
+const fundo = () => (nativeTheme.shouldUseDarkColors ? '#2B2415' : '#F7C873');
 
 function abrirJanela(url: string): void {
   const origem = new URL(url).origin;

@@ -2,7 +2,7 @@ import { use } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { QUANTIDADE_MAXIMA, formatarEuros, nomeDenominacao, type Denominacao } from 'nucleo';
 import { Escondidos } from '../escondidos';
-import { useCores } from '../tema';
+import { LETRA, useCores } from '../tema';
 import { FormaDinheiro } from './FormaDinheiro';
 import { Texto } from './Texto';
 
@@ -31,7 +31,7 @@ export function LinhaContagem({ denominacao, quantidade, maximo, aoMudar }: Prop
         onPress={() => aoMudar(nova)}
         style={({ pressed }) => [
           estilos.passo,
-          { backgroundColor: cores.botao, opacity: desativado ? 0.35 : pressed ? 0.6 : 1 },
+          { backgroundColor: cores.cartao, opacity: desativado ? 0.35 : pressed ? 0.6 : 1 },
         ]}
       >
         <Texto forte maxFontSizeMultiplier={1.2} style={{ fontSize: 28, lineHeight: 34 }}>
@@ -59,7 +59,7 @@ export function LinhaContagem({ denominacao, quantidade, maximo, aoMudar }: Prop
         keyboardType="number-pad"
         selectTextOnFocus
         maxFontSizeMultiplier={1.2}
-        style={[estilos.quantidade, { color: cores.texto, borderColor: cores.contorno, backgroundColor: cores.cartao }]}
+        style={[estilos.quantidade, { color: cores.texto, borderColor: cores.contorno, backgroundColor: 'transparent' }]}
       />
       {passo('+', quantidade + 1)}
     </View>
@@ -76,6 +76,7 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
     textAlign: 'center',
+    fontFamily: LETRA,
     fontSize: 20,
     fontWeight: '700',
     padding: 0,

@@ -36,6 +36,6 @@ export function FilaEtiquetas({ children }: { children: ReactNode }) {
 }
 
 const estilos = StyleSheet.create({
-  fila: { gap: 8, paddingHorizontal: 20, paddingBottom: 8 },
+  fila: { gap: 8, paddingHorizontal: 24, paddingBottom: 8 },
   etiqueta: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24 },
 });

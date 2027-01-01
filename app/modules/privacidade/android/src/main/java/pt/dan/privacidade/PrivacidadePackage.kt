@@ -54,10 +54,10 @@ object Tampa {
     }
   }
 
-  /** As cores do fundo em app/src/tema.ts. */
+  /** A cor do topo em app/src/tema.ts. */
   private fun fundo(activity: Activity): Int {
     val escuro = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    return (if (escuro) 0xFF101513 else 0xFFF4F5F2).toInt()
+    return (if (escuro) 0xFF2B2415 else 0xFFF7C873).toInt()
   }
 
   private const val MARCA = "tampa"

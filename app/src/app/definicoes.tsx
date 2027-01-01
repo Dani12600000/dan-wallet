@@ -83,7 +83,7 @@ function Interruptor({ nome, nota, ligado, aoMudar }: PropsInterruptor) {
         value={ligado}
         onValueChange={aoMudar}
         trackColor={{ true: cores.principal, false: cores.contorno }}
-        thumbColor={cores.cartao}
+        thumbColor="#FFFFFF"
       />
     </View>
   );

@@ -43,16 +43,16 @@ export default function Dividas() {
         </View>
       }
     >
-      <View style={[estilos.vistas, { backgroundColor: cores.botao }]}>
+      <View style={[estilos.vistas, { backgroundColor: cores.cartao }]}>
         {VISTAS.map(({ id, titulo }) => (
           <Pressable
             key={id}
             accessibilityRole="tab"
             accessibilityState={{ selected: id === vista }}
             onPress={() => setVista(id)}
-            style={[estilos.vista, id === vista && { backgroundColor: cores.cartao }]}
+            style={[estilos.vista, id === vista && { backgroundColor: cores.principal }]}
           >
-            <Texto forte={id === vista} numberOfLines={1} adjustsFontSizeToFit>
+            <Texto forte={id === vista} numberOfLines={1} adjustsFontSizeToFit style={id === vista && { color: cores.sobrePrincipal }}>
               {titulo}
             </Texto>
           </Pressable>

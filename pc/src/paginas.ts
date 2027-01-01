@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import {
   CONTA_INICIAL,
   DENOMINACOES,
+  eNota,
   NOTA_500,
   chaveDoNome,
   contaDoItem,
@@ -241,36 +242,50 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
 /** Com a organização do ecrã inicial da app. Sem `marcas`, é uma cópia antiga: só para ver. */
 export async function paginaInicio(bd: Bd, sufixo: string, escondidos: boolean, marcas?: Marcas): Promise<Html> {
   const [quantidades, contas, totais] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
-  const { total, notas, moedas } = resumir(quantidades);
+  const { total, moedas } = resumir(quantidades);
   // Quantas são também diz quanto há.
   const quantas = (n: number, uma: string, varias: string) => (escondidos ? `•• ${varias}` : `${n} ${n === 1 ? uma : varias}`);
   const cartao = (endereco: string, titulo: Html | string, valor: number) =>
     html`<a class="cartao" href="${endereco}${sufixo}"><span>${titulo}</span><strong>${formatarEuros(valor)}</strong></a>`;
-  return html`<a class="principio" href="/carteira${sufixo}">
-      <h1>Na carteira ›</h1>
-      <p class="total">${formatarEuros(total)}</p>
-    </a>
-    ${marcas &&
-    html`<p class="botoes acoes">
-      <a class="botao principal" href="/registar?tipo=gasto">Gastei</a>
-      <a class="botao principal" href="/registar?tipo=recebimento">Recebi</a>
-      <a class="botao principal" href="/registar?tipo=divida">Dívida</a>
-    </p>`}
+  // Com os valores escondidos, as notas que aparecem são sempre as mesmas.
+  const vistas = DENOMINACOES.filter((d) => eNota(d) && (escondidos ? d <= 5000 : quantidades[d]));
+  const moedasJuntas = new Html(MOEDAS_JUNTAS);
+  return html`${vistas.length > 0 &&
+    html`<div class="notas">
+      ${vistas.map(
+        (d, i) => html`<a class="n${d}" style="--r:${INCLINACOES[i % INCLINACOES.length]}" href="/carteira${sufixo}">
+          <strong>${d / 100} €</strong><span>${quantas(quantidades[d] ?? 0, 'nota', 'notas')}</span>
+        </a>`,
+      )}
+    </div>`}
     <div class="lado">
       <section>
-        <h2>Notas e moedas</h2>
-        <div class="cartoes">
-          ${cartao('/carteira', quantas(notas.quantidade, 'nota', 'notas'), notas.valor)}
-          ${cartao('/carteira', quantas(moedas.quantidade, 'moeda', 'moedas'), moedas.valor)}
-        </div>
-        <h2>Dívidas</h2>
+        <a class="principio" href="/carteira${sufixo}">
+          <h1>Na carteira</h1>
+          <p class="total">${formatarEuros(total)}</p>
+        </a>
+        <a class="moedas" href="/carteira${sufixo}">${moedasJuntas} ${quantas(moedas.quantidade, 'moeda', 'moedas')} <strong>${formatarEuros(moedas.valor)}</strong></a>
+        ${marcas &&
+        html`<p class="botoes acoes" style="margin-top:32px">
+          <a class="botao principal" href="/registar?tipo=gasto">Gastei</a>
+          <a class="botao principal" href="/registar?tipo=recebimento">Recebi</a>
+          <a class="botao principal" href="/registar?tipo=divida">Dívida</a>
+        </p>`}
+      </section>
+      <section>
+        ${contas.length > 1 && html`<h2 class="primeiro">Contas</h2>${listaDeContas(contas, sufixo, marcas)}`}
+        <h2 class="${contas.length > 1 ? '' : 'primeiro'}">Dívidas</h2>
         <div class="cartoes">
           ${(['devem_me', 'eu_devo'] as const).map((s) => cartao('/dividas', html`<span class="${s}">${SENTIDOS[s]}</span>`, totais[s]))}
         </div>
       </section>
-      ${contas.length > 1 && html`<section><h2>Contas</h2>${listaDeContas(contas, sufixo, marcas)}</section>`}
     </div>`;
 }
+
+const INCLINACOES = ['-1.6deg', '1.1deg', '-0.7deg', '1.5deg'];
+
+/** Um punhado de moedas. Só enfeita. */
+const MOEDAS_JUNTAS = `<svg aria-hidden="true" width="160" height="57" viewBox="0 0 118 42"><g stroke="var(--fundo)" stroke-width="2"><circle cx="21" cy="21" r="21" fill="#C3C9CC"/><circle cx="50" cy="22.5" r="18.5" fill="#E2B84B"/><circle cx="76" cy="22" r="19" fill="#E2B84B"/><circle cx="100" cy="24" r="16.5" fill="#C27B48"/></g><circle cx="21" cy="21" r="13" fill="#E2B84B"/><circle cx="46" cy="22.5" r="9" fill="#D5DADC"/></svg>`;
 
 /** As notas e moedas, uma a uma. */
 export async function paginaCarteira(bd: Bd, sufixo: string, escondidos: boolean, marcas?: Marcas): Promise<Html> {

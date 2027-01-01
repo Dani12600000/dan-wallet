@@ -282,7 +282,7 @@ function Escolher({ peca, aoEscolher, aoCancelar }: PropsEscolher) {
 }
 
 const estilos = StyleSheet.create({
-  espaco: { flex: 1, gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
+  espaco: { flex: 1, gap: 8, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
   imagem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   lado: { flexDirection: 'row', gap: 12 },
   metade: { flex: 1, paddingHorizontal: 8 },

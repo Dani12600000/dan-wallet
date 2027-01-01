@@ -20,6 +20,8 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
   icon: './assets/icone.png',
+  // Enquanto a app abre, a mesma cor do topo (src/tema.ts).
+  backgroundColor: '#F7C873',
   android: {
     package: usoReal ? 'pt.dan.wallet' : 'pt.dan.wallet.dev',
     versionCode: maior * 10_000 + menor * 100 + acerto,
@@ -38,7 +40,7 @@ const config: ExpoConfig = {
     ],
     adaptiveIcon: {
       foregroundImage: './assets/icone-frente.png',
-      backgroundColor: '#1F5E4B',
+      backgroundColor: '#F7C873',
     },
   },
   extra: {
@@ -51,6 +53,27 @@ const config: ExpoConfig = {
     'expo-sqlite',
     'expo-system-ui',
     'expo-sharing',
+    [
+      'expo-font',
+      {
+        android: {
+          fonts: [
+            {
+              fontFamily: 'Gabarito',
+              fontDefinitions: [
+                [400, 'Regular'],
+                [600, 'SemiBold'],
+                [700, 'Bold'],
+                [800, 'ExtraBold'],
+              ].map(([weight, nome]) => ({
+                weight,
+                path: `../node_modules/@expo-google-fonts/gabarito/${weight}${nome}/Gabarito_${weight}${nome}.ttf`,
+              })),
+            },
+          ],
+        },
+      },
+    ],
     ['expo-camera', { recordAudioAndroid: false }],
     // A cópia automática já deixa de fora o que ela guarda.
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: false }],

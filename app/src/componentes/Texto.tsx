@@ -2,9 +2,9 @@ import { Children, use } from 'react';
 import { Text, type TextProps } from 'react-native';
 import { esconder } from 'nucleo';
 import { Escondidos } from '../escondidos';
-import { useCores } from '../tema';
+import { LETRA, useCores } from '../tema';
 
-const TAMANHOS = { enorme: 52, titulo: 22, normal: 17, pequeno: 14 } as const;
+const TAMANHOS = { enorme: 60, titulo: 22, normal: 17, pequeno: 15 } as const;
 
 interface Props extends TextProps {
   tamanho?: keyof typeof TAMANHOS;
@@ -21,8 +21,9 @@ export function Texto({ tamanho = 'normal', forte, suave, style, children, ...re
       style={[
         {
           color: suave ? cores.textoSuave : cores.texto,
+          fontFamily: LETRA,
           fontSize: TAMANHOS[tamanho],
-          fontWeight: forte ? '700' : '400',
+          fontWeight: forte ? (tamanho === 'enorme' ? '800' : '700') : '400',
           fontVariant: ['tabular-nums'],
         },
         style,

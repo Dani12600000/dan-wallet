@@ -70,7 +70,7 @@ export default function Historico() {
 
   return (
     <Ecra titulo="Histórico" rolar={false} rodape={<Botao texto="Voltar" secundario aoTocar={() => router.back()} />}>
-      <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 8 }}>
         <Campo nome="Procurar" value={texto} onChangeText={setTexto} placeholder="café, Pai, 3,40…" autoCorrect={false} />
       </View>
       <FilaEtiquetas>
@@ -106,7 +106,7 @@ export default function Historico() {
         sections={seccoes}
         keyExtractor={(item) => String(item.id)}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 20 }}
         renderSectionHeader={({ section }) => (
           <Texto forte suave style={{ backgroundColor: cores.fundo, paddingTop: 14, paddingBottom: 6 }}>
             {section.title}

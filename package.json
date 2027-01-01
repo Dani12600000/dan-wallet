@@ -1,6 +1,7 @@
 {
   "name": "dan-wallet",
   "private": true,
+  "license": "MIT",
   "workspaces": [
     "nucleo",
     "app",

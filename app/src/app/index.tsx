@@ -1,27 +1,45 @@
 import { useRouter } from 'expo-router';
 import { use, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { formatarEuros, lerCarteira, lerContas, lerTotaisDividas, resumir, type Bd, type Direcao, type Sentido } from 'nucleo';
+import {
+  DENOMINACOES,
+  eNota,
+  formatarEuros,
+  lerCarteira,
+  lerContas,
+  lerTotaisDividas,
+  resumir,
+  type Bd,
+  type Direcao,
+  type Sentido,
+} from 'nucleo';
 import { nome } from '../../nome.json';
 import { useDados } from '../bd/contexto';
 import { useVersaoNova } from '../atualizar';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
+import { BotaoIcone } from '../componentes/BotaoIcone';
 import { BotaoOlho } from '../componentes/BotaoOlho';
 import { Ecra } from '../componentes/Ecra';
+import { Icone, type NomeIcone } from '../componentes/Icone';
+import { MoedasJuntas } from '../componentes/MoedasJuntas';
+import { NotasNoBolso } from '../componentes/NotasNoBolso';
+import { Ranhuras } from '../componentes/Ranhuras';
 import { EtiquetaSentido } from '../componentes/Sentido';
 import { Texto } from '../componentes/Texto';
 import { Escondidos } from '../escondidos';
 import { useCores } from '../tema';
 
+/** Com os valores escondidos, as que aparecem são sempre as mesmas. */
+const HABITUAIS = DENOMINACOES.filter((d) => eNota(d) && d <= 5000);
+
 async function lerInicio(bd: Bd) {
   const [carteira, contas, dividas] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
-  return { ...resumir(carteira), contas, dividas };
+  return { ...resumir(carteira), carteira, contas, dividas };
 }
 
 export default function Inicio() {
   const router = useRouter();
-  const cores = useCores();
   const escondidos = use(Escondidos);
   const { dados, erro, recarregar } = useDados(lerInicio);
   const nova = useVersaoNova();
@@ -29,9 +47,7 @@ export default function Inicio() {
   if (erro) return <Aviso titulo="Não consegui ler os dados" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
   if (!dados) return null;
 
-  const { total, notas, moedas, contas, dividas } = dados;
-  // Quantas são também diz quanto há.
-  const quantas = (n: number, uma: string, varias: string) => (escondidos ? `•• ${varias}` : `${n} ${n === 1 ? uma : varias}`);
+  const { total, moedas, carteira, contas, dividas } = dados;
   const verCarteira = () => router.push('/carteira');
   const verMovimento = (direcao: Direcao) => router.push({ pathname: '/movimento', params: { direcao } });
   const verDividas = (sentido: Sentido) => router.push({ pathname: '/dividas', params: { ver: sentido } });
@@ -41,54 +57,56 @@ export default function Inicio() {
       canto={
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <BotaoOlho />
-          <Botao texto="Definições" secundario aoTocar={() => router.push('/definicoes')} estilo={{ minHeight: 48 }} />
+          <BotaoIcone icone="definicoes" nome="Definições" aoTocar={() => router.push('/definicoes')} />
         </View>
       }
+      alto={
+        <>
+          {nova && (
+            <View style={estilos.nova}>
+              <Botao texto={`Há uma versão nova: ${nova.versao}`} secundario aoTocar={() => router.push('/versao')} />
+            </View>
+          )}
+          <NotasNoBolso
+            notas={escondidos ? HABITUAIS : DENOMINACOES.filter((d) => eNota(d) && carteira[d])}
+            quantidades={escondidos ? undefined : carteira}
+            aoTocar={verCarteira}
+          />
+        </>
+      }
+      recorte
       rodape={
-        <View style={estilos.lado}>
-          <Botao texto="Gastei" estilo={estilos.terco} aoTocar={() => verMovimento('sai')} />
-          <Botao texto="Recebi" estilo={estilos.terco} aoTocar={() => verMovimento('entra')} />
-          <Botao texto="Dívida" estilo={estilos.terco} aoTocar={() => router.push('/nova-divida')} />
-        </View>
+        <>
+          <View style={estilos.atalhos}>
+            <Atalho icone="historico" texto="Histórico" aoTocar={() => router.push('/historico')} />
+            <Atalho icone="contas" texto="Contas" aoTocar={() => router.push('/contas')} />
+            <Atalho icone="camara" texto="Câmara" aoTocar={() => router.push('/camara')} />
+          </View>
+          <View style={estilos.lado}>
+            <Botao texto="Gastei" estilo={estilos.terco} aoTocar={() => verMovimento('sai')} />
+            <Botao texto="Recebi" estilo={estilos.terco} aoTocar={() => verMovimento('entra')} />
+            <Botao texto="Dívida" estilo={estilos.terco} aoTocar={() => router.push('/nova-divida')} />
+          </View>
+        </>
       }
     >
-      {nova && <Botao texto={`Há uma versão nova: ${nova.versao}`} secundario aoTocar={() => router.push('/versao')} />}
       <Pressable accessibilityRole="button" onPress={verCarteira} style={estilos.total}>
-        <Texto suave>Na carteira ›</Texto>
-        <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1}>
+        <Texto suave>Na carteira</Texto>
+        <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1} style={estilos.valor}>
           {formatarEuros(total)}
         </Texto>
       </Pressable>
-      <View style={estilos.lado}>
-        <Cartao valor={notas.valor} aoTocar={verCarteira}>
-          <Texto suave>{quantas(notas.quantidade, 'nota', 'notas')}</Texto>
-        </Cartao>
-        <Cartao valor={moedas.valor} aoTocar={verCarteira}>
-          <Texto suave>{quantas(moedas.quantidade, 'moeda', 'moedas')}</Texto>
-        </Cartao>
-      </View>
-      {contas.length > 1 && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/contas')}
-          style={({ pressed }) => [
-            estilos.contas,
-            { backgroundColor: cores.cartao, borderColor: cores.contorno, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          {contas.map((c) => (
-            <View key={c.id} style={estilos.conta}>
-              <Texto style={{ flex: 1 }}>{c.nome}</Texto>
-              <Texto forte style={c.saldo < 0 && { color: cores.erro }}>
-                {formatarEuros(c.saldo)}
-              </Texto>
-            </View>
-          ))}
-        </Pressable>
-      )}
-      <Texto forte style={{ marginTop: 20 }}>
-        Dívidas
-      </Texto>
+      <Pressable accessibilityRole="button" onPress={verCarteira} style={estilos.moedas}>
+        <MoedasJuntas />
+        <Texto style={{ flex: 1 }}>
+          {/* Quantas são também diz quanto há. */}
+          {escondidos ? '••' : moedas.quantidade} {moedas.quantidade === 1 && !escondidos ? 'moeda' : 'moedas'}
+        </Texto>
+        <Texto forte style={{ fontSize: 19 }}>
+          {formatarEuros(moedas.valor)}
+        </Texto>
+      </Pressable>
+      {contas.length > 1 && <Ranhuras contas={contas} aoTocar={() => router.push('/contas')} />}
       <View style={estilos.lado}>
         <Cartao valor={dividas.devem_me} aoTocar={() => verDividas('devem_me')}>
           <EtiquetaSentido sentido="devem_me" />
@@ -97,12 +115,17 @@ export default function Inicio() {
           <EtiquetaSentido sentido="eu_devo" />
         </Cartao>
       </View>
-      <View style={[estilos.lado, { marginTop: 20 }]}>
-        <Botao texto="Histórico" secundario estilo={estilos.terco} aoTocar={() => router.push('/historico')} />
-        <Botao texto="Contas" secundario estilo={estilos.terco} aoTocar={() => router.push('/contas')} />
-        <Botao texto="Câmara" secundario estilo={estilos.terco} aoTocar={() => router.push('/camara')} />
-      </View>
     </Ecra>
+  );
+}
+
+function Atalho({ icone, texto, aoTocar }: { icone: NomeIcone; texto: string; aoTocar: () => void }) {
+  const cores = useCores();
+  return (
+    <Pressable accessibilityRole="button" onPress={aoTocar} style={({ pressed }) => [estilos.atalho, { opacity: pressed ? 0.6 : 1 }]}>
+      <Icone nome={icone} cor={cores.texto} tamanho={21} />
+      <Texto style={{ fontWeight: '600' }}>{texto}</Texto>
+    </Pressable>
   );
 }
 
@@ -112,10 +135,7 @@ function Cartao({ valor, aoTocar, children }: { valor: number; aoTocar: () => vo
     <Pressable
       accessibilityRole="button"
       onPress={aoTocar}
-      style={({ pressed }) => [
-        estilos.cartao,
-        { backgroundColor: cores.cartao, borderColor: cores.contorno, opacity: pressed ? 0.7 : 1 },
-      ]}
+      style={({ pressed }) => [estilos.cartao, { backgroundColor: cores.cartao, opacity: pressed ? 0.7 : 1 }]}
     >
       {children}
       <Texto tamanho="titulo" forte adjustsFontSizeToFit numberOfLines={1}>
@@ -126,10 +146,13 @@ function Cartao({ valor, aoTocar, children }: { valor: number; aoTocar: () => vo
 }
 
 const estilos = StyleSheet.create({
-  total: { paddingVertical: 20 },
-  lado: { flexDirection: 'row', gap: 12 },
+  nova: { paddingHorizontal: 20, paddingBottom: 14 },
+  total: { paddingTop: 10 },
+  valor: { letterSpacing: -1.5 },
+  moedas: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  lado: { flexDirection: 'row', gap: 10 },
   terco: { flex: 1, paddingHorizontal: 8 },
-  contas: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
-  conta: { flexDirection: 'row', gap: 12 },
-  cartao: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 16, gap: 4 },
+  atalhos: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: -6 },
+  atalho: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48, paddingHorizontal: 4 },
+  cartao: { flex: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, gap: 2 },
 });
