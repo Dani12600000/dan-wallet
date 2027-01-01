@@ -1,4 +1,5 @@
 import { diferenca, somar, type Quantidades } from './carteira';
+import { dadosDaCategoria, type Categoria } from './categorias';
 import { formatarData } from './datas';
 import { DENOMINACOES, formatarEuros, type Centimos, type Denominacao } from './dinheiro';
 import { chaveDoNome, type Sentido } from './dividas';
@@ -11,6 +12,8 @@ export interface ItemHistorico {
   descricao: string | null;
   data: number;
   alteradaEm: number | null;
+  /** Só num gasto, e pode não ter. */
+  categoria: Categoria | null;
   /** O que a carteira ganhou ou perdeu, ou null se não mexeu nela. */
   carteira: Centimos | null;
   /** De que conta é o que mudou na carteira. Numa transferência, de onde sai. */
@@ -50,6 +53,11 @@ export function contaDoItem({ carteira, conta }: ItemHistorico): string | null {
   return carteira === null ? null : conta.nome;
 }
 
+/** "Comida", ou null se não for um gasto com categoria. */
+export function categoriaDoItem({ categoria }: ItemHistorico): string | null {
+  return categoria && dadosDaCategoria(categoria).nome;
+}
+
 export type FiltroTipo = 'tudo' | 'gasto' | 'recebimento' | 'divida' | 'recontagem' | 'transferencia';
 
 export interface Filtro {
@@ -68,7 +76,7 @@ export function filtrarHistorico(itens: readonly ItemHistorico[], { texto, tipo,
     if (contaId !== null && !(item.carteira !== null && item.conta.id === contaId) && !contasDaTransferencia(item).includes(contaId)) return false;
     if (palavras.length === 0) return true;
     const onde = chaveDoNome(
-      [tituloDoItem(item), item.descricao, item.divida?.descricao, contaDoItem(item), formatarEuros(valorDoItem(item)), formatarData(item.data)].join(' '),
+      [tituloDoItem(item), item.tipo === 'gasto' && dadosDaCategoria(item.categoria).nome, item.descricao, item.divida?.descricao, contaDoItem(item), formatarEuros(valorDoItem(item)), formatarData(item.data)].join(' '),
     );
     return palavras.every((p) => onde.includes(p));
   });

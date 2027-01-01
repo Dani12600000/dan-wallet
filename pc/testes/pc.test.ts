@@ -773,7 +773,7 @@ describe('programa', () => {
       const registo = enderecos(await texto('/historico'), 'registo')[0]!;
       const paginas = [
         '/inicio', '/carteira', '/contas', '/conta?id=1', '/dividas', divida, `${divida}&fazer=parte`, '/pessoas', '/pessoa?nome=<b>Zé</b>', '/historico',
-        registo, '/recontar', '/registar?tipo=gasto', '/passar', '/csv/historico', divida.replace('/divida?id=', '/imagem?divida='),
+        registo, '/recontar', '/graficos', '/registar?tipo=gasto', '/passar', '/csv/historico', divida.replace('/divida?id=', '/imagem?divida='),
       ];
       const valores = /\d,\d\d(?!\d)\s?€|value="\d+"|\d+ notas|class="num">\d/;
       expect((await Promise.all(paginas.map(texto))).filter((p) => valores.test(p)).length).toBeGreaterThan(10);
@@ -785,6 +785,11 @@ describe('programa', () => {
         expect(pagina.replace(/<option value="\d+"/g, ''), p).not.toMatch(valores);
         expect(pagina, p).toContain('Mostrar os valores');
       }
+      // A forma dos gráficos e as notas que há também dizem quanto há.
+      expect(await texto('/graficos')).toContain('Gráficos tapados');
+      expect(await texto('/graficos')).not.toMatch(/class="(desenho|deve|fatia)"/);
+      expect(await texto('/inicio')).toContain('Carteira fechada');
+      expect(await texto('/inicio')).not.toContain('class="notas"');
       expect(await (await pedir('/registar?tipo=gasto', { valor: '15', calcular: '1' })).text()).not.toContain('sai_2000');
       expect(await (await pedir('/registar?tipo=gasto', { valor: '900' })).text()).toMatch(/role="alert">[^<]*••••/);
       expect((await pedir('/recontar', { tem_2000: '1' })).status).toBe(200);
@@ -800,6 +805,27 @@ describe('programa', () => {
       expect(await texto('/inicio')).toContain('••••');
       expect((await pedir('/mostrar', { senha: SENHA, voltar: '//mau.pt' })).headers.get('location')).toBe('/');
       expect(await texto('/inicio')).toContain('46,00 €');
+    });
+
+    it('a categoria grava-se, corrige-se e aparece nos gráficos', async () => {
+      await gravar('/registar?tipo=gasto', { valor: '20', categoria: 'comida' });
+      await gravar('/registar?tipo=gasto', { valor: '20', categoria: '' });
+      await gravar('/registar?tipo=recebimento', { valor: '5' });
+      let pagina = await texto('/graficos');
+      expect(pagina).toMatch(/gastaste[^]*class="total">40,00 €/);
+      expect(pagina).toContain('Comida levou 50% do que gastaste');
+      expect(pagina).toContain('Zé');
+      expect(pagina).not.toContain('aria-current=&#34;');
+      const [, , gasto] = enderecos(await texto('/historico'), 'registo');
+      pagina = await texto(gasto!);
+      expect(pagina).toMatch(/value="comida" checked/);
+      const campos = { visto: campo(pagina, 'visto').replaceAll('&#34;', '"'), dia: campo(pagina, 'dia'), valor: '20', descricao: '' };
+      await gravar(gasto!, { ...campos, categoria: 'lazer' });
+      expect(await texto('/graficos')).toContain('Lazer levou 50%');
+      expect(await texto('/historico?texto=lazer&tipo=gasto')).toContain('1 registo de');
+      const pedidos = await sincronizar(d);
+      expect(pedidos.map((p) => ('edicao' in p ? p.edicao.categoria : 'categoria' in p ? p.categoria : 'nada'))).toEqual(['comida', null, 'nada', 'lazer']);
+      for (const p of ['periodo=semestre', 'periodo=ano&recuo=1', 'periodo=x&recuo=-1', 'recuo=999']) expect((await pedir(`/graficos?${p}`)).status, p).toBe(200);
     });
 
     it('uma cópia antiga é só para ver', async () => {
@@ -869,7 +895,7 @@ it('as contas aparecem na carteira, no histórico e no CSV', async () => {
   expect(await historico('tipo=transferencia')).toContain('Passei de Meu para =Clube');
   expect(await exportarCsv(bd, 'carteira')).toContain("Conta;;Valor\r\nMeu;;50,00\r\n'=Clube;;-10,00\r\n");
   const csv = await exportarCsv(bd, 'historico');
-  expect(csv).toContain(';-20,00;\'=Clube;\r\n');
-  expect(csv).toContain(';Meu → =Clube;10,00\r\n');
+  expect(csv).toContain(';-20,00;\'=Clube;;\r\n');
+  expect(csv).toContain(';Meu → =Clube;10,00;\r\n');
   bd.fechar();
 });

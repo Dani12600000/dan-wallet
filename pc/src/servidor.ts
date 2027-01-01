@@ -28,6 +28,7 @@ import { Emparelhamento } from './emparelhamento';
 import { ESTILO } from './estilo';
 import { guardarExemplo } from './exemplos';
 import { barraDaFila, listaDaFila } from './fila';
+import { graficosTapados, lerPeriodo, paginaGraficos } from './graficos';
 import { FORMULARIOS as DOS_REGISTOS, detalheDaDivida, pedirParaApagar } from './formularios';
 import { html, type Html } from './html';
 import { CLIENTE_IMAGEM, paginaImagem } from './imagem';
@@ -429,6 +430,8 @@ export async function arrancar(pasta: string, porta = 0, portaProcura?: number):
         const voltar = quem === null ? `/divida${url.search.replace('divida=', 'id=')}` : `/pessoa?nome=${encodeURIComponent(quem)}`;
         return mostrar('Imagem', 'dividas', paginaImagem(conteudo, voltar), false);
       }
+      case '/graficos':
+        return mostrar('Gráficos', 'graficos', escondidos ? graficosTapados(aqui) : await paginaGraficos(bd, lerPeriodo(url.searchParams), antiga));
       case '/historico':
         return mostrar('Histórico', 'historico', await paginaHistorico(bd, lerFiltro(url.searchParams), sufixo, antiga, marcas), false);
       case '/csv/carteira':

@@ -131,6 +131,10 @@ export const MIGRACOES: readonly string[] = [
   `
   INSERT OR IGNORE INTO definicao (chave, valor) SELECT 'juros', '1000:1000' WHERE EXISTS (SELECT 1 FROM acao);
   `,
+  // Em que se gastou. Os gastos que já havia ficam sem categoria.
+  `
+  ALTER TABLE acao ADD COLUMN categoria TEXT;
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {

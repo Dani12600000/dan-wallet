@@ -20,6 +20,7 @@ import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { BotaoIcone } from '../componentes/BotaoIcone';
 import { BotaoOlho } from '../componentes/BotaoOlho';
+import { CarteiraFechada } from '../componentes/CarteiraFechada';
 import { Ecra } from '../componentes/Ecra';
 import { Icone, type NomeIcone } from '../componentes/Icone';
 import { MoedasJuntas } from '../componentes/MoedasJuntas';
@@ -29,9 +30,6 @@ import { EtiquetaSentido } from '../componentes/Sentido';
 import { Texto } from '../componentes/Texto';
 import { Escondidos } from '../escondidos';
 import { useCores } from '../tema';
-
-/** Com os valores escondidos, as que aparecem são sempre as mesmas. */
-const HABITUAIS = DENOMINACOES.filter((d) => eNota(d) && d <= 5000);
 
 async function lerInicio(bd: Bd) {
   const [carteira, contas, dividas] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
@@ -67,18 +65,15 @@ export default function Inicio() {
               <Botao texto={`Há uma versão nova: ${nova.versao}`} secundario aoTocar={() => router.push('/versao')} />
             </View>
           )}
-          <NotasNoBolso
-            notas={escondidos ? HABITUAIS : DENOMINACOES.filter((d) => eNota(d) && carteira[d])}
-            quantidades={escondidos ? undefined : carteira}
-            aoTocar={verCarteira}
-          />
+          {!escondidos && <NotasNoBolso notas={DENOMINACOES.filter((d) => eNota(d) && carteira[d])} quantidades={carteira} aoTocar={verCarteira} />}
         </>
       }
-      recorte
+      recorte={!escondidos}
       rodape={
         <>
           <View style={estilos.atalhos}>
             <Atalho icone="historico" texto="Histórico" aoTocar={() => router.push('/historico')} />
+            <Atalho icone="graficos" texto="Gráficos" aoTocar={() => router.push('/graficos')} />
             <Atalho icone="contas" texto="Contas" aoTocar={() => router.push('/contas')} />
             <Atalho icone="camara" texto="Câmara" aoTocar={() => router.push('/camara')} />
           </View>
@@ -90,6 +85,7 @@ export default function Inicio() {
         </>
       }
     >
+      {escondidos && <CarteiraFechada />}
       <Pressable accessibilityRole="button" onPress={verCarteira} style={estilos.total}>
         <Texto suave>Na carteira</Texto>
         <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1} style={estilos.valor}>
@@ -100,7 +96,7 @@ export default function Inicio() {
         <MoedasJuntas />
         <Texto style={{ flex: 1 }}>
           {/* Quantas são também diz quanto há. */}
-          {escondidos ? '••' : moedas.quantidade} {moedas.quantidade === 1 && !escondidos ? 'moeda' : 'moedas'}
+          {escondidos ? 'Moedas' : `${moedas.quantidade} ${moedas.quantidade === 1 ? 'moeda' : 'moedas'}`}
         </Texto>
         <Texto forte style={{ fontSize: 19 }}>
           {formatarEuros(moedas.valor)}
@@ -123,8 +119,10 @@ function Atalho({ icone, texto, aoTocar }: { icone: NomeIcone; texto: string; ao
   const cores = useCores();
   return (
     <Pressable accessibilityRole="button" onPress={aoTocar} style={({ pressed }) => [estilos.atalho, { opacity: pressed ? 0.6 : 1 }]}>
-      <Icone nome={icone} cor={cores.texto} tamanho={21} />
-      <Texto style={{ fontWeight: '600' }}>{texto}</Texto>
+      <Icone nome={icone} cor={cores.texto} tamanho={23} />
+      <Texto tamanho="pequeno" numberOfLines={1} maxFontSizeMultiplier={1.25} style={{ fontWeight: '600' }}>
+        {texto}
+      </Texto>
     </Pressable>
   );
 }
@@ -148,11 +146,11 @@ function Cartao({ valor, aoTocar, children }: { valor: number; aoTocar: () => vo
 const estilos = StyleSheet.create({
   nova: { paddingHorizontal: 20, paddingBottom: 14 },
   total: { paddingTop: 10 },
-  valor: { letterSpacing: -1.5 },
+  valor: { letterSpacing: -0.6 },
   moedas: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   lado: { flexDirection: 'row', gap: 10 },
   terco: { flex: 1, paddingHorizontal: 8 },
-  atalhos: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: -6 },
-  atalho: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48, paddingHorizontal: 4 },
+  atalhos: { flexDirection: 'row', marginVertical: -4, marginHorizontal: -8 },
+  atalho: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 50 },
   cartao: { flex: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, gap: 2 },
 });

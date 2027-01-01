@@ -31,6 +31,7 @@ import { Campo } from '../../componentes/Campo';
 import { CampoData } from '../../componentes/CampoData';
 import { CampoValor, paraEscrever, valorDe } from '../../componentes/CampoValor';
 import { Ecra } from '../../componentes/Ecra';
+import { EscolherCategoria } from '../../componentes/EscolherCategoria';
 import { EscolherConta, useConta } from '../../componentes/EscolherConta';
 import { LinhaContagem } from '../../componentes/LinhaContagem';
 import { Opcao } from '../../componentes/Opcao';
@@ -74,6 +75,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
   const [comJuros, setComJuros] = useState(!!divida?.juros);
   const [mexe, setMexe] = useState(!divida || registo.troca !== null);
   const [contagem, setContagem] = useState(registo.contagem ?? {});
+  const [categoria, setCategoria] = useState(registo.categoria);
 
   const agora = Date.now();
   const hoje = diaDe(agora);
@@ -103,6 +105,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
           {
             data: mudarDia(registo.data, dia, agora),
             descricao,
+            categoria,
             valor: valor ?? undefined,
             juros,
             dataLimite,
@@ -176,6 +179,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
           <CampoData nome="Data" texto={data} aoMudar={setData} invalida={!dataCerta} />
         </View>
       </View>
+      {tipo === 'gasto' && <EscolherCategoria categoria={categoria} aoMudar={setCategoria} />}
       {nova && <CampoData nome="Data-limite (opcional)" texto={limite} aoMudar={setLimite} invalida={limiteInvalido} />}
       {divida && tipo !== 'divida_pagamento' && (regra || divida.juros > 0) && (
         <Opcao texto={juros > 0 ? `Com juros: +${formatarEuros(juros)}` : 'Com juros'} ligada={comJuros} aoMudar={setComJuros} />

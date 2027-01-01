@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useCores } from '../tema';
+import { Icone } from './Icone';
 import { Texto } from './Texto';
 
 /** Uma escolha entre várias, com um toque. */
-export function Etiqueta({ nome, escolhida, aoTocar }: { nome: string; escolhida: boolean; aoTocar: () => void }) {
+export function Etiqueta({ nome, desenho, escolhida, aoTocar }: { nome: string; desenho?: string; escolhida: boolean; aoTocar: () => void }) {
   const cores = useCores();
+  const cor = escolhida ? cores.sobrePrincipal : cores.texto;
   return (
     <Pressable
       accessibilityRole="button"
@@ -13,7 +15,8 @@ export function Etiqueta({ nome, escolhida, aoTocar }: { nome: string; escolhida
       onPress={aoTocar}
       style={[estilos.etiqueta, { backgroundColor: escolhida ? cores.principal : cores.botao }]}
     >
-      <Texto forte={escolhida} style={{ color: escolhida ? cores.sobrePrincipal : cores.texto }}>
+      {desenho && <Icone desenho={desenho} cor={cor} tamanho={20} />}
+      <Texto forte={escolhida} style={{ color: cor }}>
         {nome}
       </Texto>
     </Pressable>
@@ -37,5 +40,5 @@ export function FilaEtiquetas({ children }: { children: ReactNode }) {
 
 const estilos = StyleSheet.create({
   fila: { gap: 8, paddingHorizontal: 24, paddingBottom: 8 },
-  etiqueta: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24 },
+  etiqueta: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 18, borderRadius: 24 },
 });

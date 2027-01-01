@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import {
   CONTA_INICIAL,
+  categoriaDoItem,
   contaDoItem,
   diaDe,
   filtrarHistorico,
@@ -56,10 +57,12 @@ export default function Historico() {
   const router = useRouter();
   const cores = useCores();
   const { dados, erro, recarregar } = useDados(lerEcra);
-  const [texto, setTexto] = useState('');
-  const [tipo, setTipo] = useState<FiltroTipo>('tudo');
+  // Os gráficos abrem-no já com uma categoria procurada.
+  const parametros = useLocalSearchParams<{ conta?: string; procurar?: string; tipo?: FiltroTipo }>();
+  const [texto, setTexto] = useState(parametros.procurar ?? '');
+  const [tipo, setTipo] = useState<FiltroTipo>(parametros.tipo ?? 'tudo');
   const [pessoaId, setPessoaId] = useState<number | null>(null);
-  const [contaId, setContaId] = useState(Number(useLocalSearchParams<{ conta?: string }>().conta) || null);
+  const [contaId, setContaId] = useState(Number(parametros.conta) || null);
   const seccoes = useMemo(
     () => porDia(filtrarHistorico(dados?.itens ?? [], { texto, tipo, pessoaId, contaId })),
     [dados, texto, tipo, pessoaId, contaId],
@@ -129,6 +132,7 @@ function Linha({ item }: { item: ItemHistorico }) {
   const notas = [
     formatarHora(item.data),
     divida?.descricao,
+    categoriaDoItem(item),
     item.descricao,
     !!divida?.juros && `juros ${formatarEuros(divida.juros)}`,
     divida && carteira !== null && `carteira ${formatarDiferenca(carteira)}`,

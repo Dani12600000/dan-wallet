@@ -19,6 +19,7 @@ import {
   formatarEuros,
   jurosAoAlterar,
   lerCarteira,
+  lerCategoria,
   lerContas,
   lerDetalhe,
   lerEuros,
@@ -58,6 +59,7 @@ import {
   contagem,
   emDuasColunas,
   enderecoDo,
+  escolherCategoria,
   escolherConta,
   exigirValor,
   lerConta,
@@ -97,7 +99,8 @@ const registar: Formulario = {
     const descricao = texto(campos, 'descricao');
     if (tipo !== 'divida') {
       const notas = await notasDe(bd, tipo === 'gasto' ? 'sai' : 'entra', valor, campos);
-      return { tipo, valor, descricao, conta: await lerConta(c, campos), ...trocaDe(notas) };
+      const categoria = tipo === 'gasto' ? { categoria: lerCategoria(campos.get('categoria')) } : {};
+      return { tipo, valor, descricao, ...categoria, conta: await lerConta(c, campos), ...trocaDe(notas) };
     }
     const pessoa = limparNome(texto(campos, 'pessoa'));
     if (!pessoa) throw new Error('Falta o nome da pessoa.');
@@ -141,6 +144,7 @@ const registar: Formulario = {
             ${opcao('radio', 'sentido', '↓ Deve-me', sentido === 'devem_me', 'devem_me')} ${opcao('radio', 'sentido', '↑ Eu devo', sentido === 'eu_devo', 'eu_devo')}
           </fieldset>`}
           ${campoValor(valorDe('valor'), true)}
+          ${tipo === 'gasto' && escolherCategoria(lerCategoria(valorDe('categoria')))}
           ${divida &&
           html`<label>Pessoa <input name="pessoa" required list="pessoas" autocomplete="off" value="${valorDe('pessoa')}" /></label>
             <datalist id="pessoas">${pessoas.map((p) => html`<option value="${p.nome}"></option>`)}</datalist>`}
@@ -391,6 +395,7 @@ const noRegisto: Formulario = {
         dataLimite: lerDataLimite(campos),
         troca: notas && notas.troca,
         excessoComoDivida: campos.has('excesso'),
+        ...(r.tipo === 'gasto' && { categoria: lerCategoria(campos.get('categoria')) }),
       },
     };
   },
@@ -425,6 +430,7 @@ const noRegisto: Formulario = {
         html`${avisoDe(escrito)}
           <input type="hidden" name="visto" value="${visto}" />
           ${!recontagem && campoValor(textoValor)}
+          ${r.tipo === 'gasto' && escolherCategoria(campos ? lerCategoria(campos.get('categoria')) : r.categoria)}
           <label>${divida && !nova ? 'Motivo' : 'Descrição'} <input name="descricao" autocomplete="off" value="${escritoOu('descricao', nova ? divida?.descricao : r.descricao)}" /></label>
           <label>Data <input type="date" name="dia" required max="${diaDe(Date.now())}" value="${escritoOu('dia', diaDe(r.data))}" /></label>
           ${nova && html`<label>Pagar até (opcional) <input type="date" name="limite" value="${escritoOu('limite', r.dataLimite)}" /></label>`}

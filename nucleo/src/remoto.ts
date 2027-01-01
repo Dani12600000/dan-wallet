@@ -1,10 +1,11 @@
 import type { Quantidades } from './carteira';
+import type { Categoria } from './categorias';
 import { formatarEuros, type Centimos } from './dinheiro';
 import type { Sentido } from './dividas';
 import type { Troca } from './troca';
 
 /** Sobe quando há pedidos que uma app mais antiga não sabe gravar. */
-export const VERSAO_REMOTO = 3;
+export const VERSAO_REMOTO = 4;
 
 /** Uma ação ou uma conta: o número dela na app ou, se foi feita no computador, o id do pedido que a criou. */
 export type Ref = number | string;
@@ -50,11 +51,12 @@ export interface EdicaoRemota {
   para?: Ref;
   contagem?: Quantidades;
   excessoComoDivida?: boolean;
+  categoria?: Categoria | null;
 }
 
 /** O que se pode pedir à app a partir do computador. */
 export type Pedida =
-  | ({ tipo: 'gasto' | 'recebimento'; valor: Centimos; descricao: string } & Carteira<Ref>)
+  | ({ tipo: 'gasto' | 'recebimento'; valor: Centimos; descricao: string; /** Só num gasto. */ categoria?: Categoria | null } & Carteira<Ref>)
   | ({
       tipo: 'divida';
       sentido: Sentido;

@@ -7,12 +7,13 @@ export const ESTILO = `${LETRA}
   --topo: #F7C873; --tinta: #17201C; --topo-suave: #5C4714; --topo-botao: #FFE3AE;
   --fundo: #1F5E4B; --pesponto: #6FB39B; --cartao: #17493A; --contorno: #3D7F6A; --texto: #FFFFFF; --suave: #CFE6DC;
   --principal: #F7C873; --sobre: #17201C; --botao: #2D705B; --erro: #FFB9AE; --devem: #A9E3C4; --devo: #FFC98F;
+  --grelha: #2D705B; --entrou: #43AC7E; --saiu: #DB7A26;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --topo: #2B2415; --tinta: #F7D697; --topo-suave: #CDB685; --topo-botao: #44391F;
     --fundo: #103429; --pesponto: #3F7A66; --cartao: #0B261E; --contorno: #2B5A4A; --texto: #F1F5F2; --suave: #A9C4B9;
-    --principal: #E9B95F; --botao: #1D4D3E; --erro: #FFA99B; --devem: #8FD6B0; --devo: #FFBC7D;
+    --principal: #E9B95F; --botao: #1D4D3E; --erro: #FFA99B; --devem: #8FD6B0; --devo: #FFBC7D; --grelha: #1F463A;
   }
 }
 * { box-sizing: border-box; }
@@ -20,12 +21,12 @@ html { background: var(--topo); }
 /* Isolado, para as notas do início ficarem por trás do bolso e mesmo assim se poderem tocar. */
 body { isolation: isolate; display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--topo); color: var(--texto); font: 17px/1.5 Gabarito, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 header { color: var(--tinta); }
-header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 14px 32px 16px; }
+header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 14px 32px 16px; }
 header strong { font-size: 26px; font-weight: 800; }
 header small { margin-left: auto; font-size: 15px; }
 header .suave { color: var(--topo-suave); }
 nav { display: flex; flex-wrap: wrap; gap: 2px; }
-nav a { padding: 10px 15px; border-radius: 23px; color: var(--tinta); font-weight: 600; text-decoration: none; }
+nav a { padding: 10px 12px; border-radius: 23px; color: var(--tinta); font-weight: 600; text-decoration: none; }
 nav a:hover { background: var(--topo-botao); }
 nav a[aria-current] { background: var(--tinta); color: var(--topo); }
 header :focus-visible { outline-color: var(--tinta); }
@@ -41,7 +42,7 @@ p { margin: 8px 0; max-width: 65ch; }
 a { color: var(--principal); }
 .suave { color: var(--suave); }
 .erro { color: var(--erro); font-weight: 600; }
-.total { font-size: clamp(56px, 10vw, 112px); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; margin: 0 0 20px; max-width: none; }
+.total { font-size: clamp(56px, 10vw, 112px); line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 20px; max-width: none; }
 .devem_me { color: var(--devem); }
 .eu_devo { color: var(--devo); }
 .lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 40px; align-items: start; }
@@ -82,7 +83,7 @@ button.principal, a.principal { background: var(--principal); color: var(--sobre
 .botoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .acoes .botao { flex: 1 1 110px; justify-content: center; min-height: 76px; border-radius: 22px; font-size: 22px; font-weight: 700; }
 .olho { width: 46px; height: 46px; justify-content: center; padding: 0; border-radius: 23px; background: var(--topo-botao); color: var(--tinta); }
-@media (max-width: 960px) {
+@media (max-width: 1150px) {
   /* O nome e o olho ficam na primeira linha, e os separadores por baixo. */
   header strong { order: -2; padding-bottom: 6px; }
   header > div > .olho, header > div > form { order: -1; margin-left: auto; }
@@ -144,6 +145,60 @@ main:has(> .notas) { margin-top: 118px; }
 .ranhuras a:nth-child(5n+1) { background: #F7C873; } .ranhuras a:nth-child(5n+2) { background: #BFE0F2; } .ranhuras a:nth-child(5n+3) { background: #F4F5F2; }
 .ranhuras a:nth-child(5n+4) { background: #F3B9A6; } .ranhuras a:nth-child(5n) { background: #CFE3B4; }
 .ranhuras .erro { color: #A3271D; } .ranhuras .espera { color: #7A3A00; }
+/* Com os valores escondidos, a aba da carteira fecha-se por cima do bolso. */
+main:has(> .fechada) { padding-top: 204px; }
+main > .fechada { position: absolute; inset: 0 0 auto; height: 128px; display: flex; justify-content: center; padding-top: 44px; background: var(--botao); border-radius: 28px 28px 44px 44px; color: var(--texto); font-size: 20px; font-weight: 600; text-decoration: none; }
+.fechada::before { content: ""; position: absolute; inset: 11px; border: 2px dashed var(--pesponto); border-radius: 19px 19px 34px 34px; }
+.fechada svg { position: absolute; top: 106px; left: calc(50% - 80px); overflow: visible; }
+.fechada .lingua { fill: var(--botao); }
+.fechada .ponto { fill: none; stroke: var(--pesponto); stroke-width: 2; stroke-dasharray: 6 5; }
+.fechada .fecho { fill: var(--principal); }
+.fechada .aro, .fechada .letra { fill: none; stroke: #17201C; stroke-opacity: 0.45; stroke-width: 1.8; }
+.fechada .letra { stroke-opacity: 0.75; stroke-width: 3.4; stroke-linejoin: round; }
+/* Os gráficos. */
+.periodo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+.periodo h1 { display: flex; align-items: center; font-size: 19px; font-weight: 500; color: var(--suave); }
+.periodo .total { margin: 0; font-size: clamp(56px, 9vw, 92px); }
+.periodo .tipos { margin: 0; gap: 0; background: var(--botao); border-radius: 24px; }
+.seta { display: inline-flex; padding: 8px; border-radius: 20px; color: var(--texto); }
+.seta svg, .categoria { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+a.seta:hover { background: var(--botao); }
+span.seta { opacity: 0.3; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; margin-top: 28px; }
+.grafico { min-width: 0; padding: 18px 20px; background: var(--cartao); border-radius: 18px; }
+.grafico h2 { margin: 0; }
+.grafico > p.suave { margin: 0 0 14px; font-size: 16px; }
+.grafico i { display: block; border-radius: 0 4px 4px 0; background: var(--principal); }
+.fatia { display: flex; align-items: center; gap: 12px; min-height: 54px; margin: 0 -8px; padding: 0 8px; border-radius: 12px; color: var(--texto); font-weight: 600; text-decoration: none; }
+.fatia:hover { background: var(--botao); }
+.fatia > .categoria { flex: none; width: 38px; height: 38px; padding: 8.5px; border-radius: 12px; background: var(--botao); }
+.fatia > span { flex: 1; min-width: 0; }
+.fatia > span > span { display: flex; justify-content: space-between; line-height: 1.3; }
+.fatia i { height: 10px; margin-top: 4px; }
+.fatia .sem { background: var(--suave); opacity: 0.45; }
+.deve { display: grid; grid-template-columns: 24% 1fr auto; gap: 12px; align-items: center; min-height: 38px; }
+.deve > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.deve i { height: 14px; background: var(--entrou); }
+.desenho { display: block; width: 100%; height: auto; }
+.desenho line { stroke: var(--grelha); }
+.desenho text { fill: var(--suave); font-size: 13px; }
+.desenho .forte { fill: var(--texto); font-weight: 700; }
+.desenho .entrou { fill: var(--entrou); } .desenho .saiu { fill: var(--saiu); }
+.desenho .area { fill: var(--principal); opacity: 0.12; }
+.desenho .saldo { fill: none; stroke: var(--principal); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.desenho .fim { fill: var(--principal); stroke: var(--cartao); stroke-width: 2; }
+.desenho .zona { fill: var(--texto); fill-opacity: 0; }
+.desenho .zona:hover { fill-opacity: 0.1; }
+.legenda { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 0; font-size: 16px; }
+.legenda span { display: flex; align-items: center; gap: 7px; }
+.legenda i { width: 12px; height: 12px; border-radius: 3px; }
+.legenda .entrou { background: var(--entrou); } .legenda .saiu { background: var(--saiu); }
+.categorias { gap: 8px; }
+.categorias legend { margin-bottom: 6px; }
+.entrada .categorias label { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; border-radius: 22px; background: var(--botao); color: var(--texto); cursor: pointer; }
+.categorias label:has(:checked) { background: var(--principal); color: var(--sobre); font-weight: 600; }
+.categorias label:has(:focus-visible) { outline: 3px solid var(--texto); outline-offset: 2px; }
+.categorias input { position: absolute; inset: 0; opacity: 0; min-height: 0; margin: 0; cursor: pointer; }
 @media (max-width: 700px) {
   main { padding-inline: 28px; }
   .notas { gap: 6px; inset-inline: 24px; }

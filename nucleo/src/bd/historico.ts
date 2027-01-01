@@ -1,4 +1,5 @@
 import { diferenca, saoValidas, type Quantidades } from '../carteira';
+import { lerCategoria, type Categoria } from '../categorias';
 import { formatarDataHora } from '../datas';
 import { formatarEuros, nomeDenominacao, type Centimos, type Denominacao } from '../dinheiro';
 import { dividirPagamento, type Sentido, type TipoRegisto } from '../dividas';
@@ -33,7 +34,7 @@ type LinhaAcao = Omit<ItemHistorico, 'divida' | 'conta' | 'transferencia'> & {
 export async function lerHistorico(bd: Bd, id?: number): Promise<ItemHistorico[]> {
   const parametros = id === undefined ? [] : [id];
   const acoes = await bd.ler<LinhaAcao>(
-    `SELECT a.id, a.tipo, a.descricao, a.data, a.alterada_em AS alteradaEm, a.valor,
+    `SELECT a.id, a.tipo, a.descricao, a.data, a.alterada_em AS alteradaEm, a.categoria, a.valor,
             c.id AS contaId, c.nome AS conta, p.id AS paraId, p.nome AS para,
             (SELECT SUM(l.denominacao * l.diferenca) FROM acao_linha l WHERE l.acao_id = a.id) AS carteira
      FROM acao a JOIN conta c ON c.id = a.conta_id LEFT JOIN conta p ON p.id = a.para_conta_id
@@ -61,6 +62,7 @@ export async function lerHistorico(bd: Bd, id?: number): Promise<ItemHistorico[]
   }
   return acoes.map(({ contaId, conta, paraId, para, valor, ...a }) => ({
     ...a,
+    categoria: lerCategoria(a.categoria),
     conta: { id: contaId, nome: conta },
     transferencia: paraId === null ? null : { para: { id: paraId, nome: para! }, valor: valor! },
     divida: dividas.get(a.id) ?? null,
@@ -111,6 +113,8 @@ export interface Edicao {
   para?: number;
   contagem?: Quantidades;
   excessoComoDivida?: boolean;
+  /** Só num gasto. Sem ela, fica como estava. */
+  categoria?: Categoria | null;
 }
 
 /** Altera um registo e refaz o que depende dele. Se algo deixar de bater certo, não grava nada. */
@@ -161,6 +165,9 @@ export async function editarRegisto(bd: Bd, id: number, edicao: Edicao, agora: n
       else await editarValor(bd, id, item.divida.id, valor, edicao.juros ?? 0);
     } else if (!edicao.troca) {
       throw new Error('Faltam as notas e moedas.');
+    }
+    if (item.tipo === 'gasto' && edicao.categoria !== undefined) {
+      await bd.correr('UPDATE acao SET categoria = ? WHERE id = ?', [lerCategoria(edicao.categoria), id]);
     }
 
     // Primeiro sem as notas deste registo, para saber o que havia na carteira na data nova.

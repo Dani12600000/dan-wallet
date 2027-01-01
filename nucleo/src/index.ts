@@ -6,6 +6,8 @@ export * from './juros';
 export * from './dividas';
 export * from './datas';
 export * from './historico';
+export * from './categorias';
+export * from './graficos';
 export * from './ligacao';
 export * from './remoto';
 export * from './bd/bd';
@@ -35,6 +37,7 @@ export {
 } from './bd/historico';
 export * from './bd/remoto';
 export * from './bd/imagem';
+export * from './bd/graficos';
 export * from './bd/desfazer';
 export * from './bd/copia';
 export * from './atualizacao';

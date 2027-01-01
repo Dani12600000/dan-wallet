@@ -23,6 +23,7 @@ Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet
 - **Câmara:** conta as notas e moedas que estão à frente do telemóvel, ao vivo e sem internet, e confere o troco. As notas de 200 e 500 € foram testadas com poucas fotografias: confirma sempre o valor.
 - **Dívidas:** quem te deve e a quem deves, com pagamentos em partes, data-limite e uma imagem para enviar à pessoa. Os juros são opcionais, com a percentagem e o mínimo que escolheres.
 - **Contas:** separa dinheiro de donos diferentes que anda na mesma carteira.
+- **Gráficos:** para onde foi o dinheiro, por categorias, o que entrou e saiu em cada mês, quanto havia na carteira e quem te deve.
 - **Histórico:** pesquisar, corrigir e apagar registos antigos. O resto recalcula-se sozinho.
 - **Computador:** faz quase tudo o mesmo num programa para Windows, Linux e Mac, ligado ao telemóvel pela rede de casa.
 - **Privacidade:** esconder os valores, abrir com a impressão digital e cópias de segurança.

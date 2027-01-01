@@ -27,6 +27,9 @@ const DESENHOS = {
       <Path d="M3 10.5h18" />
     </>
   ),
+  graficos: <Path d="M5 20v-7M12 20V5M19 20v-11" />,
+  antes: <Path d="M15 5l-7 7 7 7" />,
+  depois: <Path d="M9 5l7 7-7 7" />,
   camara: (
     <>
       <Path d="M3 8h4l2-3h6l2 3h4v11H3z" />
@@ -37,11 +40,11 @@ const DESENHOS = {
 
 export type NomeIcone = keyof typeof DESENHOS;
 
-/** Só enfeita: quem o usa diz por texto o que faz. */
-export function Icone({ nome, cor, tamanho = 24 }: { nome: NomeIcone; cor: string; tamanho?: number }) {
+/** Só enfeita: quem o usa diz por texto o que faz. `desenho` é o de uma categoria. */
+export function Icone({ nome, desenho, cor, tamanho = 24 }: { nome?: NomeIcone; desenho?: string; cor: string; tamanho?: number }) {
   return (
     <Svg width={tamanho} height={tamanho} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
-      {DESENHOS[nome]}
+      {nome ? DESENHOS[nome] : <Path d={desenho} />}
     </Svg>
   );
 }

@@ -4,6 +4,7 @@ import {
   DENOMINACOES,
   eNota,
   NOTA_500,
+  categoriaDoItem,
   chaveDoNome,
   contaDoItem,
   diaDe,
@@ -42,18 +43,20 @@ import { nome } from '../../app/nome.json';
 import { SENHA_MINIMA, dataDaCopia, eAutomatica } from './cofre';
 import { Html, html } from './html';
 import { listaDeContas } from './contas';
+import { carteiraFechada } from './graficos';
 import { aEspera, enderecoDo } from './pecas';
 import type { Via } from './recetor';
 import type { Placa } from './rede';
 import type { Marcas } from './vista';
 
-export type Separador = 'inicio' | 'registar' | 'contas' | 'dividas' | 'historico' | 'copias' | 'ligar';
+export type Separador = 'inicio' | 'registar' | 'contas' | 'dividas' | 'graficos' | 'historico' | 'copias' | 'ligar';
 
 const SEPARADORES: [Separador, string][] = [
   ['inicio', 'Início'],
   ['registar', 'Registar'],
   ['contas', 'Contas'],
   ['dividas', 'Dívidas'],
+  ['graficos', 'Gráficos'],
   ['historico', 'Histórico'],
   ['copias', 'Cópias'],
   ['ligar', 'Telemóvel'],
@@ -243,14 +246,14 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
 export async function paginaInicio(bd: Bd, sufixo: string, escondidos: boolean, marcas?: Marcas): Promise<Html> {
   const [quantidades, contas, totais] = await Promise.all([lerCarteira(bd), lerContas(bd), lerTotaisDividas(bd)]);
   const { total, moedas } = resumir(quantidades);
-  // Quantas são também diz quanto há.
-  const quantas = (n: number, uma: string, varias: string) => (escondidos ? `•• ${varias}` : `${n} ${n === 1 ? uma : varias}`);
+  const quantas = (n: number, uma: string, varias: string) => `${n} ${n === 1 ? uma : varias}`;
   const cartao = (endereco: string, titulo: Html | string, valor: number) =>
     html`<a class="cartao" href="${endereco}${sufixo}"><span>${titulo}</span><strong>${formatarEuros(valor)}</strong></a>`;
-  // Com os valores escondidos, as notas que aparecem são sempre as mesmas.
-  const vistas = DENOMINACOES.filter((d) => eNota(d) && (escondidos ? d <= 5000 : quantidades[d]));
+  const vistas = DENOMINACOES.filter((d) => eNota(d) && quantidades[d]);
   const moedasJuntas = new Html(MOEDAS_JUNTAS);
-  return html`${vistas.length > 0 &&
+  // As notas que há e quantas são também dizem quanto há: escondidas, a carteira fecha-se.
+  return html`${escondidos && carteiraFechada('Carteira fechada', `/inicio${sufixo}`)}
+    ${!escondidos && vistas.length > 0 &&
     html`<div class="notas">
       ${vistas.map(
         (d, i) => html`<a class="n${d}" style="--r:${INCLINACOES[i % INCLINACOES.length]}" href="/carteira${sufixo}">
@@ -264,7 +267,7 @@ export async function paginaInicio(bd: Bd, sufixo: string, escondidos: boolean, 
           <h1>Na carteira</h1>
           <p class="total">${formatarEuros(total)}</p>
         </a>
-        <a class="moedas" href="/carteira${sufixo}">${moedasJuntas} ${quantas(moedas.quantidade, 'moeda', 'moedas')} <strong>${formatarEuros(moedas.valor)}</strong></a>
+        <a class="moedas" href="/carteira${sufixo}">${moedasJuntas} ${escondidos ? 'Moedas' : quantas(moedas.quantidade, 'moeda', 'moedas')} <strong>${formatarEuros(moedas.valor)}</strong></a>
         ${marcas &&
         html`<p class="botoes acoes" style="margin-top:32px">
           <a class="botao principal" href="/registar?tipo=gasto">Gastei</a>
@@ -461,7 +464,7 @@ export async function paginaHistorico(bd: Bd, filtro: Filtro, sufixo: string, co
           ${itens.map((i) => {
             const novoDia = diaDe(i.data) !== dia;
             dia = diaDe(i.data);
-            const nota = [i.divida?.descricao, i.descricao, !!i.divida?.juros && `juros ${formatarEuros(i.divida.juros)}`, i.conta.id !== CONTA_INICIAL && contaDoItem(i)];
+            const nota = [categoriaDoItem(i), i.divida?.descricao, i.descricao, !!i.divida?.juros && `juros ${formatarEuros(i.divida.juros)}`, i.conta.id !== CONTA_INICIAL && contaDoItem(i)];
             return html`<tr>
               <td class="junto">${novoDia && formatarData(i.data)}</td>
               <td class="junto">${formatarHora(i.data)}</td>

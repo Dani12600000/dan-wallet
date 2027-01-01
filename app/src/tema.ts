@@ -17,6 +17,8 @@ const claro = {
   principal: '#F7C873',
   sobrePrincipal: '#17201C',
   botao: '#2D705B',
+  /** As linhas da escala dos gráficos. */
+  grelha: '#2D705B',
   erro: '#FFB9AE',
   devemMe: '#A9E3C4',
   euDevo: '#FFC98F',
@@ -35,6 +37,7 @@ const escuro: typeof claro = {
   principal: '#E9B95F',
   sobrePrincipal: '#17201C',
   botao: '#1D4D3E',
+  grelha: '#1F463A',
   erro: '#FFA99B',
   devemMe: '#8FD6B0',
   euDevo: '#FFBC7D',
@@ -42,6 +45,9 @@ const escuro: typeof claro = {
 
 /** As ranhuras dos cartões, onde ficam as contas. */
 export const RANHURAS = ['#F7C873', '#BFE0F2', '#F4F5F2', '#F3B9A6', '#CFE3B4'] as const;
+/** Nos gráficos. Distinguem-se também por quem não vê bem as cores, e nos dois temas. */
+export const ENTROU = '#43AC7E';
+export const SAIU = '#DB7A26';
 export const TINTA = '#17201C';
 /** Vai dentro da app (app.config.ts). */
 export const LETRA = 'Gabarito';

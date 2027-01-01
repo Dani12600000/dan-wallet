@@ -37,7 +37,7 @@ async function gravar(bd: Bd, p: RegistoRemoto, agora: number): Promise<{ acaoId
     case 'recebimento': {
       const direcao = p.tipo === 'gasto' ? 'sai' : 'entra';
       const carteira = await prepararCarteira(bd, direcao, p.valor, p.conta, p.troca, data);
-      return gravarMovimento(bd, direcao, { valor: p.valor, descricao: p.descricao, ...carteira }, data);
+      return gravarMovimento(bd, direcao, { valor: p.valor, descricao: p.descricao, categoria: p.categoria, ...carteira }, data);
     }
     case 'divida': {
       const { pessoa, sentido, valor, juros, descricao } = p;
@@ -143,6 +143,8 @@ export function marcaDoRegisto(r: DetalheRegisto): string {
     r.dataLimite,
     r.troca && [quantas(r.troca.sai), quantas(r.troca.entra)],
     r.contagem && quantas(r.contagem),
+    // Só quando há, para os pedidos feitos antes de haver categorias continuarem a valer.
+    ...(r.categoria ? [r.categoria] : []),
   ]);
 }
 

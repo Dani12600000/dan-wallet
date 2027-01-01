@@ -1,5 +1,6 @@
 import {
   DENOMINACOES,
+  categoriaDoItem,
   contaDoItem,
   formatarData,
   formatarDia,
@@ -50,8 +51,9 @@ const TABELAS: Record<Tabela, (bd: Bd) => Promise<(string | number)[][]>> = {
       i.carteira === null ? '' : euros(i.carteira),
       texto(i.transferencia ? `${i.conta.nome} → ${i.transferencia.para.nome}` : contaDoItem(i)),
       i.transferencia ? euros(i.transferencia.valor) : '',
+      texto(categoriaDoItem(i)),
     ]);
-    return [['Data', 'Hora', 'Registo', 'Pessoa', 'Descrição', 'Valor da dívida', 'Juros', 'Carteira', 'Conta', 'Entre contas'], ...linhas];
+    return [['Data', 'Hora', 'Registo', 'Pessoa', 'Descrição', 'Valor da dívida', 'Juros', 'Carteira', 'Conta', 'Entre contas', 'Categoria'], ...linhas];
   },
 };
 

@@ -11,8 +11,7 @@ const INCLINACOES = ['-1.4deg', '0.9deg', '-0.6deg', '0.5deg'];
 
 interface Props {
   notas: readonly Denominacao[];
-  /** Sem elas, não diz quantas são: os valores estão escondidos. */
-  quantidades?: Quantidades;
+  quantidades: Quantidades;
   aoTocar: () => void;
 }
 
@@ -25,7 +24,7 @@ export function NotasNoBolso({ notas, quantidades, aoTocar }: Props) {
     <Pressable accessibilityRole="button" accessibilityLabel="Ver as notas e moedas" onPress={aoTocar} style={{ height: FOLGA + tira * notas.length + 4 }}>
       {notas.map((d, i) => {
         const { fundo, texto } = ASPETOS[d];
-        const n = quantidades?.[d] ?? 0;
+        const n = quantidades[d] ?? 0;
         return (
           <View
             key={d}
@@ -46,7 +45,7 @@ export function NotasNoBolso({ notas, quantidades, aoTocar }: Props) {
               {d / 100} €
             </Texto>
             <Texto maxFontSizeMultiplier={1.1} style={{ color: texto, fontSize: 16, fontWeight: '600' }}>
-              {quantidades ? `${n} ${n === 1 ? 'nota' : 'notas'}` : '••'}
+              {n} {n === 1 ? 'nota' : 'notas'}
             </Texto>
           </View>
         );

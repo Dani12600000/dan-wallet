@@ -1,5 +1,6 @@
 /** O que as páginas e os formulários têm em comum. */
 import {
+  CATEGORIAS,
   DENOMINACOES,
   NOTA_500,
   formatarEuros,
@@ -7,6 +8,7 @@ import {
   lerEuros,
   lerUltimaConta,
   type Bd,
+  type Categoria,
   type Conta,
   type Direcao,
   type Pedida,
@@ -14,6 +16,7 @@ import {
   type Ref,
   type Sentido,
 } from 'nucleo';
+import { desenhoDaCategoria } from './graficos';
 import { html, type Html } from './html';
 import { linhaQuantidade, prepararNotas, type Notas, type Registada } from './notas';
 import type { Separador } from './paginas';
@@ -101,6 +104,16 @@ export const campoValor = (escrito: string, foco = false) =>
 
 export const opcao = (tipo: 'checkbox' | 'radio', nome: string, titulo: string, ligada: boolean, valor = 'on') =>
   html`<label class="opcao"><input type="${tipo}" name="${nome}" value="${valor}" ${ligada && 'checked'} ${tipo === 'radio' && 'required'} /> ${titulo}</label>`;
+
+/** Em que se gastou. */
+export function escolherCategoria(escolhida: Categoria | null): Html {
+  const uma = (id: string, nome: string, desenho?: string) =>
+    html`<label><input type="radio" name="categoria" value="${id}" ${id === (escolhida ?? '') && 'checked'} />${desenho && desenhoDaCategoria(desenho)}${nome}</label>`;
+  return html`<fieldset class="categorias">
+    <legend>Em quê (opcional)</legend>
+    ${CATEGORIAS.map((c) => uma(c.id, c.nome, c.desenho))} ${uma('', 'Sem categoria')}
+  </fieldset>`;
+}
 
 /** Não aparece enquanto só houver uma. */
 export function escolherConta({ marcas }: Contexto, contas: Conta[], escolhida: Ref, titulo: string, nome = 'conta'): Html | false {

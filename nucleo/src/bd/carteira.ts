@@ -1,4 +1,5 @@
 import { diferenca, saoValidas, type Quantidades } from '../carteira';
+import { lerCategoria, type Categoria } from '../categorias';
 import { DENOMINACOES, NOTA_500, type Centimos, type Denominacao } from '../dinheiro';
 import { problemaDaTroca, type Direcao, type Troca } from '../troca';
 import type { Bd } from './bd';
@@ -52,15 +53,16 @@ export interface NaCarteira {
 export async function gravarMovimento(
   bd: Bd,
   direcao: Direcao,
-  movimento: { valor: Centimos; descricao?: string } & NaCarteira,
+  movimento: { valor: Centimos; descricao?: string; /** Só num gasto. */ categoria?: Categoria | null } & NaCarteira,
   agora: number,
 ): Promise<{ acaoId: number }> {
   return bd.transacao(async () => {
-    const acaoId = await bd.correr('INSERT INTO acao (tipo, descricao, data, criada_em) VALUES (?, ?, ?, ?)', [
+    const acaoId = await bd.correr('INSERT INTO acao (tipo, descricao, data, criada_em, categoria) VALUES (?, ?, ?, ?, ?)', [
       direcao === 'sai' ? 'gasto' : 'recebimento',
       movimento.descricao?.trim() || null,
       agora,
       agora,
+      direcao === 'sai' ? lerCategoria(movimento.categoria) : null,
     ]);
     await mexerNaCarteira(bd, acaoId, direcao, movimento.valor, movimento);
     return { acaoId };

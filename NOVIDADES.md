@@ -2,6 +2,13 @@
 
 O texto de cada versão aparece na app e na página da release. A versão que vai sair fica em cima.
 
+## 1.0.0
+
+- Gráficos, no telemóvel e no computador: para onde foi o dinheiro, o que entrou e saiu em cada mês, quanto havia na carteira e quem te deve. Por mês, 6 meses ou ano.
+- Os gastos podem ter uma categoria: comida, transportes, compras, lazer ou outra. Aos que já tinhas, podes dá-la no histórico.
+- Com os valores escondidos, a carteira fecha-se. Deixam de aparecer notas que não tens, e os gráficos ficam tapados.
+- É preciso atualizar a app e o programa do computador.
+
 ## 0.16.0
 
 - Aspeto novo, no telemóvel e no computador: a app é agora uma carteira aberta, com as tuas notas a sair do bolso e as contas como cartões.

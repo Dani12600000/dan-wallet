@@ -268,9 +268,11 @@ it('atualiza os dados da 0.6.0 sem mudar nada', async () => {
   const antiga = abrirBdNode();
   await migrar(antiga, MIGRACOES.slice(0, 3));
   await gravarRecontagem(antiga, { 2000: 3 }, 1);
-  const antes = await lerHistorico(antiga);
+  const ler = async () => [await antiga.ler<object>('SELECT * FROM acao'), await antiga.ler<object>('SELECT * FROM acao_linha')];
+  const antes = await ler();
   await migrar(antiga);
-  expect(await lerHistorico(antiga)).toEqual(antes);
+  expect(await ler()).toMatchObject(antes);
+  expect((await lerHistorico(antiga))[0]).toMatchObject({ tipo: 'recontagem', carteira: 6000, categoria: null });
   expect(await antiga.ler('SELECT * FROM recebido')).toEqual([]);
 });
 
