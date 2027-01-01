@@ -57,7 +57,7 @@ export function barraDaFila(par: Emparelhamento, vista: Vista, voltar: string): 
 function estadoDaLigacao(par: Emparelhamento): Html {
   if (par.appAntiga) return html`<p class="erro">Atualiza a app no telemóvel. A que lá está não sabe gravar o que fazes aqui.</p>`;
   if (par.ligado) return html`<p class="devem_me">A app está aberta: o que fizeres aqui entra em segundos.</p>`;
-  if (par.telemovel) return html`<p class="suave">A app não está ligada. O que fizeres aqui entra quando a abrires na mesma rede.</p>`;
+  if (par.telemovel) return html`<p class="suave">A app não está ligada. O que fizeres aqui entra quando a abrires.</p>`;
   return html`<p class="suave">O que fizeres aqui fica à espera até <a href="/ligar">emparelhares o telemóvel</a>.</p>`;
 }
 

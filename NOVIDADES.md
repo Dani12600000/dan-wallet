@@ -2,6 +2,14 @@
 
 O texto de cada versão aparece na app e na página da release. A versão que vai sair fica em cima.
 
+## 0.15.0
+
+- A app encontra o computador sozinha na rede, mesmo que ele mude de endereço.
+- Quando a rede falha, ligam-se por Bluetooth. A app pede autorização da primeira vez que precisar.
+- Só quando falham os dois caminhos é que a app diz que foi impossível ligar, e explica porquê.
+- Na vista das apps abertas, o conteúdo da app fica tapado.
+- É preciso atualizar a app e o programa do computador.
+
 ## 0.14.0
 
 - A câmara já reconhece as notas de 100, 200 e 500 €. As de 200 e 500 € foram menos testadas: confirma o valor e, se for preciso, corrige-o com um toque.

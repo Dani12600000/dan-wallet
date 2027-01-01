@@ -56,6 +56,7 @@ const config: ExpoConfig = {
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: false }],
     './plugins/copia-automatica',
     './plugins/rede-local',
+    './plugins/privacidade',
     ...(usoReal ? ['./plugins/assinatura'] : []),
   ],
 };

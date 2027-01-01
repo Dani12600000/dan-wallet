@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { VERSAO_REMOTO, type RegistoRemoto, type Resultado } from 'nucleo';
 import type { Cofre } from './cofre';
+import type { Via } from './recetor';
 
 export interface NaFila {
   registo: RegistoRemoto;
@@ -11,7 +12,7 @@ export interface NaFila {
 
 interface Guardado {
   /** A chave definitiva e o sítio onde o telemóvel espera encontrar o computador. */
-  telemovel: { chave: string; endereco: string; porta: number } | null;
+  telemovel: { chave: string; endereco: string; porta: number; procura?: boolean } | null;
   fila: NaFila[];
   /** Se a página tapa os valores. Não muda o olho da app. */
   escondidos?: boolean;
@@ -28,6 +29,8 @@ export class Emparelhamento {
   /** Só passa a definitivo quando o telemóvel o usar: a resposta com a chave pode perder-se. */
   private porConfirmar: Guardado['telemovel'] = null;
   private visto = 0;
+  /** Por onde veio o último pedido. */
+  via: Via = 'rede';
   /** Muda quando os pedidos à espera deixam de ser os mesmos. */
   versao = 0;
   /** A app que se ligou não sabe gravar todos os pedidos. */
@@ -70,12 +73,19 @@ export class Emparelhamento {
   }
 
   /** O telemóvel fez um pedido com esta chave. Devolve true se acabou de emparelhar. */
-  usou(chave: Buffer): boolean {
+  usou(chave: Buffer, via: Via = 'rede'): boolean {
     this.visto = Date.now();
+    this.via = via;
     if (this.porConfirmar?.chave !== chave.toString('hex')) return false;
     this.guardar({ telemovel: this.porConfirmar });
     this.porConfirmar = null;
     return true;
+  }
+
+  /** A app sabe procurar o computador: já não faz mal o endereço mudar. */
+  sabeProcurar(): void {
+    const { telemovel } = this;
+    if (telemovel && !telemovel.procura) this.guardar({ telemovel: { ...telemovel, procura: true } });
   }
 
   desemparelhar(): void {

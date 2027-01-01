@@ -1,13 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createContext, runInContext } from 'node:vm';
 import initSqlJs from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  BLUETOOTH,
+  CONTEXTO_PROCURA,
   MIGRACOES,
   VERSAO_REMOTO,
   contextoDaResposta,
+  contextoDoAchado,
   contextoDoPedido,
   criarConta,
   criarDivida,
@@ -27,11 +32,13 @@ import {
   type Resultado,
 } from 'nucleo';
 import { abrirEmMemoria } from '../src/bdMemoria';
+import { Bluetooth, CLIENTE_BLUETOOTH, type Pagina } from '../src/bluetooth';
 import { cifrar, decifrar } from '../src/cifra';
 import { Cofre, listarCopias } from '../src/cofre';
 import { exportarCsv } from '../src/csv';
 import { html } from '../src/html';
 import { lerFiltro, paginaHistorico, paginaInicio } from '../src/paginas';
+import { Procura } from '../src/procura';
 import { listarPlacas } from '../src/rede';
 import { escolherPasta } from '../src/pasta';
 import { arrancar, type Programa } from '../src/servidor';
@@ -159,12 +166,100 @@ it('CSV para o Excel em português', async () => {
   expect((await exportarCsv(bd, 'historico')).split('\r\n')).toHaveLength(5);
 });
 
+/** Faz de telemóvel e de Chromium: corre o mesmo código que a janela escondida, com um Bluetooth a fingir. */
+class AparelhoFalso {
+  readonly id = 'telemovel-1';
+  private sessao = '';
+  private contexto = createContext({});
+  private avisos: ((e: unknown) => void) | null = null;
+  private cair: (() => void) | null = null;
+  private avisarLigado = () => {};
+  private readonly ligado = new Promise<void>((certo) => (this.avisarLigado = certo));
+  private recebido: Buffer = Buffer.alloc(0);
+  private chegou = () => {};
+
+  constructor(private readonly bocado: number) {}
+
+  readonly pagina: Pagina = {
+    correr: async (codigo) => runInContext(codigo, this.contexto) as never,
+    recomecar: async () => {
+      this.cair?.();
+      const escrever = async (b: Uint8Array) => {
+        if (b.length > this.bocado) throw new Error('bocado grande demais');
+        this.recebido = Buffer.concat([this.recebido, b]);
+        this.chegou();
+      };
+      const caracteristicas: Record<string, object> = {
+        [BLUETOOTH.resposta]: { writeValueWithResponse: escrever, writeValueWithoutResponse: escrever },
+        [BLUETOOTH.pedido]: { addEventListener: (_: string, f: (e: unknown) => void) => (this.avisos = f), startNotifications: async () => this.avisarLigado() },
+      };
+      const servico = { getCharacteristic: async (c: string) => caracteristicas[c] };
+      const bluetooth = {
+        getAvailability: async () => true,
+        requestDevice: async () => ({
+          id: this.id,
+          addEventListener: (_: string, f: () => void) => (this.cair = f),
+          gatt: { connect: async () => ({ getPrimaryService: async (s: string) => (s === BLUETOOTH.servico ? servico : null) }) },
+        }),
+      };
+      this.contexto = createContext({ navigator: { bluetooth }, TextDecoder, atob, btoa, Uint8Array, DataView });
+      runInContext(CLIENTE_BLUETOOTH, this.contexto);
+    },
+  };
+
+  desligar = () => this.cair?.();
+
+  async pedir(d: Destino, pedido: Pedido, dados: Uint8Array = new Uint8Array()): Promise<{ estado: number; dados: Buffer }> {
+    await this.ligado;
+    const chave = Buffer.from(d.chave, 'hex');
+    for (let vez = 0; vez < 2; vez++) {
+      const corpo = cifrar(chave, dados, contextoDoPedido(pedido, this.sessao));
+      const r = await this.trocar(pedido, corpo);
+      const estado = r.readUInt16BE(4);
+      if (estado !== 403) return { estado, dados: decifrar(chave, r.subarray(6), contextoDaResposta(pedido, corpo.subarray(0, 12))) };
+      this.sessao = r.subarray(6).toString();
+    }
+    throw new Error('recusado');
+  }
+
+  private async trocar(pedido: Pedido, corpo: Buffer): Promise<Buffer> {
+    const inicio = Buffer.alloc(7);
+    inicio.writeUInt32BE(3 + pedido.length + corpo.length);
+    inicio.writeUInt16BE(this.bocado, 4);
+    inicio[6] = pedido.length;
+    const tudo = Buffer.concat([inicio, Buffer.from(pedido), corpo]);
+    this.recebido = Buffer.alloc(0);
+    for (let i = 0; i < tudo.length; i += this.bocado) {
+      const b = new Uint8Array(tudo.subarray(i, i + this.bocado));
+      this.avisos!({ target: { value: new DataView(b.buffer) } });
+    }
+    while (this.recebido.length < 4 || this.recebido.length < 4 + this.recebido.readUInt32BE(0)) await new Promise<void>((c) => (this.chegou = c));
+    return this.recebido;
+  }
+}
+
+it('a pergunta de quem procura chega por UDP', async () => {
+  const chave = randomBytes(32);
+  const procura = new Procura({ chaves: () => [chave], abrir: async () => 4321 });
+  const porta = (await procura.abrir(0))!;
+  const socket = createSocket('udp4');
+  try {
+    const pergunta = cifrar(chave, new Uint8Array(), CONTEXTO_PROCURA);
+    const resposta = new Promise<Buffer>((certo) => socket.once('message', certo));
+    socket.send(pergunta, porta, '127.0.0.1');
+    expect(decifrar(chave, await resposta, contextoDoAchado(pergunta.subarray(0, 12))).toString()).toBe('4321');
+  } finally {
+    socket.close();
+    procura.fechar();
+  }
+});
+
 describe('programa', () => {
   let programa: Programa;
   let cookie = '';
   beforeEach(async () => {
     cookie = '';
-    programa = await arrancar(pasta);
+    programa = await arrancar(pasta, 0, 0);
   });
   afterEach(() => programa.fechar());
 
@@ -363,11 +458,78 @@ describe('programa', () => {
     expect((await entrar()).status).toBe(303);
   });
 
-  it('se o endereço mudar, volta a mostrar o QR', async () => {
+  it('se o endereço mudar e a app for antiga, volta a mostrar o QR', async () => {
     await emparelhar();
     programa.recetor.destino = { ...programa.recetor.destino!, endereco: '10.0.0.9' };
     expect(await texto('/ligar')).toContain('O endereço deste computador mudou');
     expect(await texto('/ligar')).toContain('class="qr"');
+  });
+
+  it('uma app que sabe procurar encontra o computador noutro endereço', async () => {
+    const d = await emparelhar();
+    await telemovel(d, 'sincronizar', Buffer.from(JSON.stringify({ resultados: [], versao: VERSAO_REMOTO, procura: true })));
+    programa.recetor.semRede();
+    expect(await texto('/ligar')).not.toContain('class="qr"');
+
+    const pergunta = cifrar(Buffer.from(d.chave, 'hex'), new Uint8Array(), CONTEXTO_PROCURA);
+    const resposta = await programa.procura.responder(pergunta, '127.0.0.1');
+    const porta = Number(decifrar(Buffer.from(d.chave, 'hex'), resposta!, contextoDoAchado(pergunta.subarray(0, 12))));
+    expect(programa.recetor.destino).toMatchObject({ endereco: '127.0.0.1', porta });
+    expect(await sincronizar({ ...d, porta })).toEqual([]);
+
+    // O telemóvel repete a pergunta. Repetida por outro, não; nem com outra chave, nem de uma rede onde o computador não está.
+    expect(await programa.procura.responder(pergunta, '127.0.0.1')).not.toBeNull();
+    expect(await programa.procura.responder(pergunta, '127.0.0.2')).toBeNull();
+    expect(await programa.procura.responder(cifrar(randomBytes(32), new Uint8Array(), CONTEXTO_PROCURA), '127.0.0.1')).toBeNull();
+    expect(await programa.procura.responder(cifrar(Buffer.from(d.chave, 'hex'), new Uint8Array(), CONTEXTO_PROCURA), '203.0.113.9')).toBeNull();
+  });
+
+  it('quem lê o QR também encontra o computador, e o QR não muda por isso', async () => {
+    await entrar();
+    programa.recetor.semRede();
+    const qr = programa.recetor.destino!;
+    expect(lerQr(escreverQr(qr))).toEqual(qr);
+    expect(await texto('/ligar')).toContain('class="qr"');
+    const chave = Buffer.from(qr.chave, 'hex');
+    expect(await programa.procura.responder(cifrar(chave, new Uint8Array(), CONTEXTO_PROCURA), '127.0.0.1')).not.toBeNull();
+    expect(programa.recetor.destino).toMatchObject({ endereco: '127.0.0.1', chave: qr.chave });
+  });
+
+  describe('por Bluetooth', () => {
+    it('emparelha, envia e traz uma cópia, aos bocados', async () => {
+      await entrar();
+      programa.recetor.semRede();
+      const aparelho = new AparelhoFalso(61);
+      const bluetooth = new Bluetooth(aparelho.pagina, programa.recetor, programa.precisaDeBluetooth, { procurar: 2000, descanso: 5, semPedidos: 2000 });
+      void bluetooth.correr();
+      try {
+        const qr = programa.recetor.destino!;
+        const d = { ...qr, chave: (await aparelho.pedir(qr, 'emparelhar')).dados.toString('hex') };
+        const dados = await exemplo();
+        expect((await aparelho.pedir(d, 'enviar', dados)).estado).toBe(200);
+        expect(Buffer.compare((await aparelho.pedir(d, 'repor')).dados, Buffer.from(dados))).toBe(0);
+        expect(await texto('/ligar')).toContain('ligado por Bluetooth');
+      } finally {
+        bluetooth.parar();
+        aparelho.desligar();
+      }
+    });
+
+    it('larga o telemóvel de outra pessoa e deixa de o escolher', async () => {
+      await entrar();
+      const aparelho = new AparelhoFalso(200);
+      const bluetooth = new Bluetooth(aparelho.pagina, programa.recetor, () => true, { procurar: 2000, descanso: 5, semPedidos: 2000 });
+      void bluetooth.correr();
+      try {
+        expect(bluetooth.escolher([aparelho.id])).toBe(aparelho.id);
+        await expect(aparelho.pedir({ ...programa.recetor.destino!, chave: 'ab'.repeat(32) }, 'sincronizar')).rejects.toThrow('recusado');
+        await expect.poll(() => bluetooth.escolher([aparelho.id])).toBeUndefined();
+        expect(bluetooth.escolher([aparelho.id, 'outro'])).toBe('outro');
+      } finally {
+        bluetooth.parar();
+        aparelho.desligar();
+      }
+    });
   });
 
   it('um registo feito na página chega ao telemóvel e fica com a resposta', async () => {

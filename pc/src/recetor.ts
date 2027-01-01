@@ -1,26 +1,35 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { PEDIDOS, TAMANHO_IV, contextoDaResposta, contextoDoPedido, type Destino, type Pedido } from 'nucleo';
+import { PEDIDOS, SEM_REDE, TAMANHO_IV, contextoDaResposta, contextoDoPedido, type Destino, type Pedido } from 'nucleo';
 import { cifrar, decifrar } from './cifra';
 
 const PORTA = 41870;
-const TAMANHO_MAXIMO = 20 * 1024 * 1024;
+export const TAMANHO_MAXIMO = 20 * 1024 * 1024;
 
 export interface Dono {
   /** As chaves aceites para um pedido. O QR só serve para emparelhar. */
   chaves(pedido: Pedido): Buffer[];
   /** Recebe os dados decifrados e devolve a resposta. Um erro chega ao telemóvel com a sua mensagem. */
-  tratar(pedido: Pedido, dados: Buffer, chave: Buffer): Promise<Uint8Array>;
+  tratar(pedido: Pedido, dados: Buffer, chave: Buffer, via: Via): Promise<Uint8Array>;
 }
 
-/** A única parte que se abre à rede. Sem uma chave certa, só diz o número da sessão. */
+export type Via = 'rede' | 'bluetooth';
+
+export interface Resposta {
+  estado: number;
+  corpo?: Buffer;
+}
+
+/** A única parte que se abre à rede e ao Bluetooth. Sem uma chave certa, só diz o número da sessão. */
 export class Recetor {
   private readonly sessao = randomBytes(16).toString('hex');
   /** Os pedidos já vistos, para ninguém repetir um que tenha apanhado na rede. */
   private readonly vistos = new Set<string>();
   private servidor: Server | null = null;
   destino: Destino | null = null;
+  /** Quantos pedidos já se aceitaram. */
+  aceites = 0;
 
   constructor(private readonly dono: Dono) {}
 
@@ -32,6 +41,7 @@ export class Recetor {
   /** Ouve só nesse endereço, e não nas outras redes a que o computador está ligado. */
   async abrir(endereco: string): Promise<void> {
     if (this.destino?.endereco === endereco) return;
+    const chave = this.destino?.chave;
     this.fechar();
     const servidor = createServer((pedido, resposta) => {
       // Quem fecha a ligação é o telemóvel: se fosse o computador, o fim da resposta podia perder-se.
@@ -46,7 +56,14 @@ export class Recetor {
       return ouvir(servidor, endereco, 0);
     });
     this.servidor = servidor;
-    this.destino = { endereco, porta: (servidor.address() as AddressInfo).port, chave: randomBytes(32).toString('hex') };
+    this.destino = { endereco, porta: (servidor.address() as AddressInfo).port, chave: chave ?? randomBytes(32).toString('hex') };
+  }
+
+  /** Sem rede, o QR serve na mesma: o telemóvel vai direito ao Bluetooth. */
+  semRede(): void {
+    const chave = this.destino?.chave ?? randomBytes(32).toString('hex');
+    this.fechar();
+    this.destino = { endereco: SEM_REDE, porta: 0, chave };
   }
 
   fechar(): void {
@@ -56,12 +73,19 @@ export class Recetor {
     this.destino = null;
   }
 
-  private async responder(pedido: IncomingMessage): Promise<{ estado: number; corpo?: Buffer }> {
-    const recusado = { estado: 403, corpo: Buffer.from(this.sessao) };
-    const tipo = PEDIDOS.find((p) => pedido.url === `/${p}`);
-    if (pedido.method !== 'POST' || !tipo) return recusado;
+  private async responder(pedido: IncomingMessage): Promise<Resposta> {
+    const nome = pedido.method === 'POST' ? (pedido.url ?? '').slice(1) : '';
+    // O que não é um pedido nem se lê.
+    if (!PEDIDOS.some((p) => p === nome)) return this.atender('', Buffer.alloc(0), 'rede');
     const cifrado = await lerCorpo(pedido, TAMANHO_MAXIMO);
-    if (!cifrado) return { estado: 413 };
+    return cifrado ? this.atender(nome, cifrado, 'rede') : { estado: 413 };
+  }
+
+  /** O mesmo pela rede e por Bluetooth. */
+  async atender(nome: string, cifrado: Buffer, via: Via): Promise<Resposta> {
+    const recusado = { estado: 403, corpo: Buffer.from(this.sessao) };
+    const tipo = PEDIDOS.find((p) => p === nome);
+    if (!tipo) return recusado;
 
     const iv = cifrado.subarray(0, TAMANHO_IV);
     const aberto = this.abrirPedido(tipo, cifrado);
@@ -70,10 +94,11 @@ export class Recetor {
     const id = iv.toString('hex');
     if (this.vistos.has(id)) return recusado;
     this.vistos.add(id);
+    this.aceites++;
 
     const cifrada = (resposta: Uint8Array) => cifrar(chave, resposta, contextoDaResposta(tipo, iv));
     try {
-      return { estado: 200, corpo: cifrada(await this.dono.tratar(tipo, dados, chave)) };
+      return { estado: 200, corpo: cifrada(await this.dono.tratar(tipo, dados, chave, via)) };
     } catch (e) {
       return { estado: 422, corpo: cifrada(Buffer.from(e instanceof Error ? e.message : String(e))) };
     }

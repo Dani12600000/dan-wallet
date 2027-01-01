@@ -19,6 +19,7 @@ import {
   type Resultado,
 } from 'nucleo';
 import { abrirEmMemoria, type BdMemoria } from './bdMemoria';
+import { CLIENTE_BLUETOOTH } from './bluetooth';
 import { CLIENTE } from './cliente';
 import { Cofre, SENHA_MINIMA, SenhaErrada, dataDaCopia, existeCofre } from './cofre';
 import { FORMULARIOS_DAS_CONTAS, paginaContas } from './contas';
@@ -49,6 +50,7 @@ import {
   type Separador,
 } from './paginas';
 import { NaoExiste, avisoEscondidos, lerVoltar, type Contexto, type Escrito } from './pecas';
+import { Procura } from './procura';
 import { Recetor, lerCorpo } from './recetor';
 import { listarPlacas } from './rede';
 import { Vista, lerRef } from './vista';
@@ -64,15 +66,21 @@ const SEGURANCA = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+/** Quanto se espera pelo telemóvel na rede antes de o procurar por Bluetooth. */
+const VEZ_DA_REDE = 15_000;
+
 export interface Programa {
   /** O endereço da página, só acessível neste computador. */
   url: string;
   recetor: Recetor;
+  procura: Procura;
+  /** Se vale a pena procurar o telemóvel por Bluetooth. */
+  precisaDeBluetooth(): boolean;
   fechar(): void;
 }
 
 /** A página só ouve no próprio computador; à rede abre-se apenas o Recetor, e só depois da palavra-passe. */
-export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
+export async function arrancar(pasta: string, porta = 0, portaProcura?: number): Promise<Programa> {
   const sessao = randomBytes(32).toString('hex');
   let cofre: Cofre | null = null;
   let par: Emparelhamento | null = null;
@@ -82,6 +90,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   /** A última coisa que se fez à mão com o telemóvel. */
   let ultima: string | null = null;
   let mudancas = 0;
+  let abertoEm = Infinity;
   let vista: { chave: string; dados: Vista } | null = null;
   /** As páginas e as cópias que chegam usam os mesmos dados em memória, uma de cada vez. */
   const umDeCadaVez = criarFila();
@@ -90,7 +99,8 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   const emparelhado = (): EstadoLigacao['emparelhado'] => {
     if (!par?.telemovel) return 'nao';
     const { destino } = recetor;
-    const { endereco, porta: portaDele } = par.telemovel;
+    const { endereco, porta: portaDele, procura: sabeProcurar } = par.telemovel;
+    if (sabeProcurar) return 'sim';
     return destino && (destino.endereco !== endereco || destino.porta !== portaDele) ? 'mudou' : 'sim';
   };
 
@@ -115,7 +125,8 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       return par!.criarChave(endereco, portaAtual);
     }
     if (pedido === 'sincronizar') {
-      const { resultados, versao } = JSON.parse(dados.toString()) as { resultados: Resultado[]; versao?: number };
+      const { resultados, versao, procura } = JSON.parse(dados.toString()) as { resultados: Resultado[]; versao?: number; procura?: boolean };
+      if (procura) par!.sabeProcurar();
       const { registos, mudou } = par!.sincronizar(resultados, versao);
       if (mudou) mudancas++;
       return Buffer.from(JSON.stringify({ registos }));
@@ -147,8 +158,8 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       // Com um telemóvel já emparelhado, o QR não está à vista e não serve.
       return emparelhado() === 'sim' ? [] : [Buffer.from(recetor.destino!.chave, 'hex')];
     },
-    async tratar(pedido, dados, chave) {
-      if (pedido !== 'emparelhar' && par!.usou(chave)) {
+    async tratar(pedido, dados, chave, via) {
+      if (pedido !== 'emparelhar' && par!.usou(chave, via)) {
         recetor.mudarQr();
         ultima = null;
         mudancas++;
@@ -157,15 +168,31 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     },
   });
 
+  const procura = new Procura({
+    // Também responde a quem acabou de ler o QR.
+    chaves: () => [...(par?.chaves() ?? []), ...(recetor.destino && emparelhado() !== 'sim' ? [Buffer.from(recetor.destino.chave, 'hex')] : [])],
+    async abrir(endereco) {
+      if (recetor.destino?.endereco !== endereco) {
+        await ligar(endereco);
+        mudancas++;
+      }
+      return recetor.destino!.porta;
+    },
+  });
+
   const paraRepor = () => escolhida ?? cofre?.listar()[0] ?? null;
-  const estado = () => `${mudancas}-${par?.ligado}`;
+  const estado = () => `${mudancas}-${par?.ligado}-${par?.via}`;
 
   const ligar = async (endereco: string | undefined) => {
     try {
       problema = null;
       if (endereco) await recetor.abrir(endereco);
-      else problema = 'Este computador não está ligado a nenhuma rede.';
+      else {
+        recetor.semRede();
+        problema = 'Este computador não está ligado a nenhuma rede. Só se ligam por Bluetooth.';
+      }
     } catch (e) {
+      recetor.semRede();
       problema = `Não consegui usar essa placa de rede (${(e as NodeJS.ErrnoException).code ?? e}). Escolhe outra.`;
     }
   };
@@ -215,6 +242,8 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     // De preferência, a mesma onde o telemóvel o vai procurar.
     const conhecida = placas.find((p) => p.endereco === par!.telemovel?.endereco);
     await ligar((conhecida ?? placas[0])?.endereco);
+    await procura.abrir(portaProcura);
+    abertoEm = Date.now();
     return null;
   };
 
@@ -232,6 +261,8 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
     if (pedido.headers.host !== new URL(programa.url).host) return enviar(resposta, 403, 'Endereço errado.', 'text/plain');
     if (url.pathname === '/estilo.css') return enviar(resposta, 200, ESTILO, 'text/css');
     if (url.pathname === '/cliente.js') return enviar(resposta, 200, CLIENTE, 'text/javascript');
+    if (url.pathname === '/bluetooth') return enviar(resposta, 200, '<!doctype html><title>Bluetooth</title><script src="/bluetooth.js"></script>');
+    if (url.pathname === '/bluetooth.js') return enviar(resposta, 200, CLIENTE_BLUETOOTH, 'text/javascript');
     if (url.pathname === '/imagem.js') return enviar(resposta, 200, CLIENTE_IMAGEM, 'text/javascript');
 
     const corpo = pedido.method === 'POST' ? await lerCorpo(pedido, 10_000) : null;
@@ -342,7 +373,7 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
       const pagina = await paginaLigar({
         destino: recetor.destino,
         emparelhado: emparelhado(),
-        ligado: par.ligado,
+        ligado: par.ligado && par.via,
         placas: listarPlacas(),
         problema,
         ultima,
@@ -417,7 +448,11 @@ export async function arrancar(pasta: string, porta = 0): Promise<Programa> {
   const programa: Programa = {
     url: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/`,
     recetor,
+    procura,
+    // A rede tem primeiro a sua oportunidade.
+    precisaDeBluetooth: () => !(par?.ligado && par.via === 'rede') && (Date.now() - abertoEm > VEZ_DA_REDE || (!!par && recetor.destino?.porta === 0)),
     fechar() {
+      procura.fechar();
       recetor.fechar();
       servidor.close();
       servidor.closeAllConnections();

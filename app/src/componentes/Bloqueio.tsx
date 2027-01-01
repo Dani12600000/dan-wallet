@@ -47,7 +47,10 @@ export function Bloqueio({ children }: { children: ReactNode }) {
       if (novo !== 'active' || saiu === null) return;
       const fora = Date.now() - saiu;
       saiu = null;
-      if (fora > TEMPO_FORA) void trancarSePreciso();
+      if (fora <= TEMPO_FORA) return;
+      // Tapa já, antes de saber se é para trancar: senão ainda se viam os dados por um instante.
+      setEstado('a-ler');
+      void trancarSePreciso();
     });
     return () => subscricao.remove();
   }, [trancarSePreciso]);

@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'pt.dan.ligacao'
+version = '1.0.0'
+
+android {
+  namespace "pt.dan.ligacao"
+}

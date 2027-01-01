@@ -42,6 +42,7 @@ import { SENHA_MINIMA, dataDaCopia, eAutomatica } from './cofre';
 import { Html, html } from './html';
 import { listaDeContas } from './contas';
 import { aEspera, enderecoDo } from './pecas';
+import type { Via } from './recetor';
 import type { Placa } from './rede';
 import type { Marcas } from './vista';
 
@@ -175,7 +176,8 @@ export interface EstadoLigacao {
   destino: Destino | null;
   /** Se já há um telemóvel emparelhado, e se ele sabe onde está o computador. */
   emparelhado: 'nao' | 'sim' | 'mudou';
-  ligado: boolean;
+  /** Por onde, se estiver ligado agora. */
+  ligado: Via | false;
   placas: Placa[];
   problema: string | null;
   ultima: string | null;
@@ -188,7 +190,7 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
   return html`<h1>Telemóvel</h1>
       ${
         e.emparelhado === 'sim'
-          ? html`<p class="${e.ligado ? 'devem_me' : 'suave'}">${e.ligado ? 'Emparelhado e ligado.' : 'Emparelhado. Liga-se sozinho quando abrires a app na mesma rede.'}</p>`
+          ? html`<p class="${e.ligado ? 'devem_me' : 'suave'}">${{ rede: 'Emparelhado e ligado pela rede.', bluetooth: 'Emparelhado e ligado por Bluetooth.', nao: 'Emparelhado. Liga-se sozinho quando abrires a app.' }[e.ligado || 'nao']}</p>`
           : e.emparelhado === 'mudou'
             ? html`<p class="erro">O endereço deste computador mudou, e o telemóvel não o encontra. Lê o QR outra vez.</p>`
             : html`<p class="suave">Lê este QR uma vez. A partir daí ligam-se sozinhos.</p>`
@@ -211,7 +213,8 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
       </div>
       <h2>O telemóvel não chega ao computador?</h2>
       <ul>
-        <li>Têm de estar os dois na mesma rede Wi-Fi. As redes de convidados costumam separar os aparelhos.</li>
+        <li>Pela rede, têm de estar os dois na mesma. As redes de convidados costumam separar os aparelhos.</li>
+        <li>Sem rede, ligam-se por Bluetooth: tem de estar ligado nos dois, e perto um do outro. É mais lento.</li>
         <li>Desliga a VPN, no telemóvel e no computador.</li>
         <li>Se o Windows perguntar, deixa o ${nome} receber ligações nesta rede.</li>
         <li>Escolhe abaixo a placa que está ligada ao Wi-Fi ou ao router.</li>
@@ -220,7 +223,7 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
         <label>
           Placa de rede
           <select name="endereco" data-enviar>
-            ${!e.destino && html`<option value="">Escolhe uma placa</option>`}
+            ${!e.placas.some((p) => p.endereco === e.destino?.endereco) && html`<option value="">Escolhe uma placa</option>`}
             ${e.placas.map(
               (p) => html`<option value="${p.endereco}" ${p.endereco === e.destino?.endereco && 'selected'}>${p.nome} (${p.endereco})</option>`,
             )}

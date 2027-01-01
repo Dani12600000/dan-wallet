@@ -3,7 +3,18 @@ import { Alert, AppState } from 'react-native';
 import { descreverRemoto, esconder, gravarRemoto, type Bd, type Destino, type Resultado } from 'nucleo';
 import { useBd } from './bd/contexto';
 import { Aberta } from './componentes/Bloqueio';
-import { emparelhar, enviarCopia, enviarExemplo, esquecerComputador, lerEmparelhado, sincronizar } from './computador';
+import {
+  emparelhar,
+  enviarCopia,
+  enviarExemplo,
+  esquecerComputador,
+  largarComputador,
+  lembrarEndereco,
+  lerEmparelhado,
+  sincronizar,
+  viaUsada,
+  type Via,
+} from './computador';
 import { mensagemDeErro } from './erros';
 import { Escondidos } from './escondidos';
 import { apagarExemplo, proximoExemplo } from './exemplos';
@@ -15,7 +26,7 @@ const INTERVALO_SEM_LIGACAO = 10_000;
 interface Emparelhado {
   /** Null se não houver computador emparelhado. */
   destino: Destino | null;
-  ligacao: { estado: 'a-ligar' | 'ligado' } | { estado: 'sem-ligacao'; erro: string };
+  ligacao: { estado: 'a-ligar' } | { estado: 'ligado'; via: Via } | { estado: 'sem-ligacao'; erro: string };
   emparelhar: (qr: Destino) => Promise<Destino>;
   desemparelhar: () => Promise<void>;
 }
@@ -90,7 +101,8 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
 
   /** Uma fotografia de cada vez, sem atrasar o resto. Só se apaga daqui depois de lá chegar. */
   const ensinar = useEffectEvent(async (destino: Destino) => {
-    if (semExemplos.current) return;
+    // Por Bluetooth, uma fotografia demorava e atrasava os registos.
+    if (semExemplos.current || viaUsada() === 'bluetooth') return;
     try {
       const exemplo = await proximoExemplo();
       if (!exemplo) return;
@@ -111,7 +123,10 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
         await receber(destino);
         await mostrar(destino);
         await ensinar(destino);
-        if (!parou) setLigacao((l) => (l.estado === 'ligado' ? l : { estado: 'ligado' }));
+        const via = viaUsada();
+        if (!parou) setLigacao((l) => (l.estado === 'ligado' && l.via === via ? l : { estado: 'ligado', via }));
+        const onde = await lembrarEndereco(destino);
+        if (!parou && onde !== destino) setDestino(onde);
       } catch (e) {
         espera = INTERVALO_SEM_LIGACAO;
         if (!parou) setLigacao({ estado: 'sem-ligacao', erro: mensagemDeErro(e) });
@@ -122,6 +137,7 @@ export function FornecedorComputador({ children }: { children: ReactNode }) {
     return () => {
       parou = true;
       clearTimeout(relogio);
+      largarComputador();
     };
   }, [destino, ativa]);
 

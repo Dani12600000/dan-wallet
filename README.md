@@ -62,11 +62,13 @@ Instala o programa e abre-o: pede a palavra-passe das cópias, que escolhes da p
 
 O programa ainda não é assinado, por isso o sistema avisa antes de o abrir pela primeira vez. No Windows, carrega em "Mais informações" e depois em "Executar mesmo assim". Se a firewall perguntar, deixa-o receber ligações na tua rede.
 
-A partir daí ligam-se sozinhos na mesma rede, com a app e o programa abertos: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
+A partir daí ligam-se sozinhos, com a app e o programa abertos, pela rede ou, se ela falhar, por Bluetooth: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
 
 A página mostra a última cópia com os pedidos à espera já aplicados (`pc/src/vista.ts`), pelas mesmas regras que a app usa para os gravar (`nucleo/src/bd/remoto.ts`). Para um pedido novo, acrescenta-o a `nucleo/src/remoto.ts` e sobe `VERSAO_REMOTO`: uma app antiga não recebe pedidos que não sabe gravar.
 
-- **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
+- **O caminho:** a app tenta o último endereço conhecido, depois pergunta a toda a rede onde está o computador (`pc/src/procura.ts`) e, por fim, anuncia-se por Bluetooth e espera que o computador se ligue (`pc/src/bluetooth.ts`). Só desiste quando falha tudo. Do lado do telemóvel está em `app/src/computador.ts` e `app/modules/ligacao`.
+- **Por Bluetooth** passa o mesmo que pela rede, igualmente cifrado, só que mais devagar. As fotografias da câmara esperam pela rede.
+- **Pelos dois caminhos**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
 - **As cópias** ficam em `Documentos\Dan-Wallet`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.
 - **A pasta antiga:** até à versão 0.10.1 chamava-se `Carteira`. Quem já lá tem cópias continua a usá-la (`pc/src/pasta.ts`).
 - **O olho** da página é independente do da app. Os valores são tapados no programa, antes de a página sair (`moldura`, em `pc/src/paginas.ts`), e só a palavra-passe os volta a mostrar.
@@ -79,9 +81,10 @@ A página mostra a última cópia com os pedidos à espera já aplicados (`pc/sr
 npm run computador
 npm run instalador
 node pc/testes/janela.mjs pc/instaladores/win-unpacked/Dan-Wallet.exe
+node pc/testes/bluetooth.mjs
 ```
 
-O primeiro abre a janela a partir do código. O segundo faz o instalador do sistema onde corre, em `pc/instaladores`. O terceiro abre o programa já feito, numa pasta à parte, e confirma que funciona. Os de Linux (`.deb` e AppImage) e de Mac (`.dmg`) fazem-se no GitHub, em Actions → "Programa do computador". A janela está em `pc/src/janela.ts` e os instaladores em `pc/instalador.mjs`.
+O primeiro abre a janela a partir do código. O segundo faz o instalador do sistema onde corre, em `pc/instaladores`. O terceiro abre o programa já feito, numa pasta à parte, e confirma que funciona. O quarto abre o código com um telemóvel Bluetooth a fingir. Os de Linux (`.deb` e AppImage) e de Mac (`.dmg`) fazem-se no GitHub, em Actions → "Programa do computador". A janela está em `pc/src/janela.ts` e os instaladores em `pc/instalador.mjs`.
 
 ## Câmara
 

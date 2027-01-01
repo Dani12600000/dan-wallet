@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { BrowserWindow, Menu, app, dialog, nativeTheme, session } from 'electron';
 import { nome } from '../../app/nome.json';
 import { procurarAtualizacoes } from './atualizar';
+import { Bluetooth } from './bluetooth';
 import { escolherPasta, explicarArranque, portaDaPagina } from './pasta';
 import { arrancar, type Programa } from './servidor';
 
@@ -56,6 +57,53 @@ function abrirJanela(url: string): void {
   void janela.loadURL(url);
 }
 
+/** Uma janela que nunca se mostra, só para o Bluetooth do Chromium. */
+function ligarBluetooth({ url, recetor, precisaDeBluetooth }: Programa): Bluetooth {
+  const origem = new URL(url).origin;
+  let escondida: BrowserWindow | null = null;
+  const abrir = (): BrowserWindow => {
+    const nova = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        partition: 'bluetooth',
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+        // No Linux, o Chromium ainda o traz desligado.
+        enableBlinkFeatures: 'WebBluetooth',
+      },
+    });
+    nova.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    nova.webContents.on('will-navigate', (e) => e.preventDefault());
+    nova.webContents.on('select-bluetooth-device', (e, aparelhos, escolher) => {
+      e.preventDefault();
+      const id = bluetooth.escolher(aparelhos.map((a) => a.deviceId));
+      if (id) escolher(id);
+    });
+    nova.webContents.session.setPermissionRequestHandler((_, __, responder) => responder(false));
+    return nova;
+  };
+  const bluetooth = new Bluetooth(
+    {
+      correr: (codigo) => escondida!.webContents.executeJavaScript(codigo, true),
+      async recomecar() {
+        escondida ??= abrir();
+        await escondida.loadURL(`${origem}/bluetooth`);
+      },
+    },
+    recetor,
+    precisaDeBluetooth,
+  );
+  // Fechar a janela do programa fecha tudo, mesmo com esta aberta.
+  janela?.on('closed', () => {
+    bluetooth.parar();
+    escondida?.destroy();
+  });
+  void bluetooth.correr();
+  return bluetooth;
+}
+
 async function comecar(): Promise<void> {
   await app.whenReady();
   // No Mac, copiar e colar só funcionam com um menu. Nos outros a barra não fazia falta.
@@ -71,6 +119,7 @@ async function comecar(): Promise<void> {
   const pasta = escolherPasta([app.getPath('documents'), join(homedir(), 'Documents')]);
   programa = await arrancar(pasta, portaDaPagina());
   abrirJanela(programa.url);
+  ligarBluetooth(programa);
   procurarAtualizacoes();
 }
 

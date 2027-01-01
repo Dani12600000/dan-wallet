@@ -2,6 +2,7 @@
  * Junta o programa num só ficheiro e faz os instaladores do sistema onde corre:
  *   node instalador.mjs            (instaladores, em pc/instaladores)
  *   node instalador.mjs --pasta    (só o programa, sem instalador)
+ *   node instalador.mjs --preparar (só junta o código em pronto/, para os testes)
  *   node instalador.mjs --abrir    (abre-o logo, para experimentar)
  */
 import { spawnSync } from 'node:child_process';
@@ -45,6 +46,7 @@ writeFileSync(
   }),
 );
 
+if (process.argv.includes('--preparar')) process.exit(0);
 if (process.argv.includes('--abrir')) {
   const { status } = spawnSync(requer('electron'), [pronto], { stdio: 'inherit' });
   process.exit(status ?? 1);
@@ -88,6 +90,8 @@ await empacotar({
       target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
       category: 'public.app-category.finance',
       identity: '-',
+      // Sem esta frase, o Mac fecha o programa assim que ele procura o telemóvel.
+      extendInfo: { NSBluetoothAlwaysUsageDescription: 'Para se ligar ao teu telemóvel quando a rede falha.' },
       artifactName: 'Dan-Wallet-${version}-mac-${arch}.${ext}',
     },
   },

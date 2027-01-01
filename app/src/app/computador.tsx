@@ -7,7 +7,7 @@ import { Botao } from '../componentes/Botao';
 import { Ecra } from '../componentes/Ecra';
 import { LeitorQr } from '../componentes/LeitorQr';
 import { Texto } from '../componentes/Texto';
-import { enviarCopia } from '../computador';
+import { enviarCopia, estadoBluetooth, permitirBluetooth } from '../computador';
 import { useComputador } from '../emparelhado';
 import { useCores } from '../tema';
 
@@ -49,12 +49,18 @@ export default function Computador() {
       {destino ? (
         <>
           <Texto forte style={ligacao.estado === 'ligado' && { color: cores.devemMe }}>
-            {{ ligado: 'Ligado ao computador', 'a-ligar': 'A ligar…', 'sem-ligacao': 'Emparelhado, mas sem ligação' }[ligacao.estado]}
+            {ligacao.estado === 'ligado'
+              ? `Ligado ao computador ${ligacao.via === 'rede' ? 'pela rede' : 'por Bluetooth'}`
+              : { 'a-ligar': 'A ligar…', 'sem-ligacao': 'Emparelhado, mas sem ligação' }[ligacao.estado]}
           </Texto>
           <Texto suave>
-            Com a app aberta na mesma rede, o que registares no computador entra aqui, e o que mudares aqui aparece na página.
+            Com a app aberta, o que registares no computador entra aqui, e o que mudares aqui aparece na página. Vão pela rede e, se ela
+            falhar, por Bluetooth.
           </Texto>
           {ligacao.estado === 'sem-ligacao' && <Texto tamanho="pequeno">{ligacao.erro}</Texto>}
+          {ligacao.estado === 'sem-ligacao' && estadoBluetooth() === 'sem-permissao' && (
+            <Botao texto="Permitir o Bluetooth" secundario desativado={aGravar} aoTocar={() => void gravar(permitirBluetooth)} />
+          )}
           <Botao texto="Guardar cópia no computador" desativado={aGravar} aoTocar={() => guardar(destino)} />
           <Botao texto="Emparelhar outra vez" secundario desativado={aGravar} aoTocar={() => setALerQr(true)} />
           <Botao texto="Desemparelhar" perigo desativado={aGravar} aoTocar={confirmarDesemparelhar} />
@@ -62,7 +68,7 @@ export default function Computador() {
       ) : (
         <>
           <Texto>
-            Emparelha uma vez, e a partir daí a app e a página {nome} do computador ligam-se sozinhas na mesma rede Wi-Fi.
+            Emparelha uma vez, e a partir daí a app e a página {nome} do computador ligam-se sozinhas, pela rede ou por Bluetooth.
           </Texto>
           <Botao texto="Emparelhar" aoTocar={() => setALerQr(true)} />
         </>
