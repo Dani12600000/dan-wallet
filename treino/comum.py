@@ -4,7 +4,7 @@ from pathlib import Path
 
 PASTA = Path(os.environ.get('CARTEIRA_TREINO', Path.home() / '.carteira-treino'))
 PRONTO = PASTA / 'pronto'
-# Pela ordem das saídas do modelo, em cêntimos. Das notas de 100 € para cima ainda não há imagens.
+# Pela ordem das saídas do modelo, em cêntimos.
 CLASSES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]
 MOEDAS = 8
 # As fotografias corrigidas no telemóvel, que o programa do computador recebe.

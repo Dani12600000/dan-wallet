@@ -9,7 +9,7 @@ Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet
 ## O que faz
 
 - **Carteira:** sabe quantas notas e moedas tens de cada valor e, ao gastar ou receber, propõe as que entregas e o troco.
-- **Câmara:** conta as notas e moedas que estão à frente do telemóvel, ao vivo e sem internet, e confere o troco. Ainda não reconhece as notas de 100, 200 e 500 €.
+- **Câmara:** conta as notas e moedas que estão à frente do telemóvel, ao vivo e sem internet, e confere o troco. As notas de 200 e 500 € foram testadas com poucas fotografias: confirma sempre o valor.
 - **Dívidas:** quem te deve e a quem deves, com pagamentos em partes, data-limite e uma imagem para enviar à pessoa. Os juros são opcionais, com a percentagem e o mínimo que escolheres.
 - **Contas:** separa dinheiro de donos diferentes que anda na mesma carteira.
 - **Histórico:** pesquisar, corrigir e apagar registos antigos. O resto recalcula-se sozinho.
@@ -100,7 +100,7 @@ python treino/avaliar.py
 
 Precisa de uma placa NVIDIA e das imagens e ferramentas em `%USERPROFILE%\.carteira-treino`, que ficam fora do Git: usa o Python de `venv\Scripts` dessa pasta. `preparar.py` junta as imagens descarregadas. Depois de exportar, gera um APK novo.
 
-O modelo vem do [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0). As imagens são dos conjuntos `davidemartinelli710/euro-coins-and-bills` (MIT) e `janstaffa/euro-coins-dataset` (Apache 2.0), no Kaggle, e `3v3r51nc3/eurocoin-vision-dataset` (MIT), no Hugging Face. As fotografias sem dinheiro são do conjunto [COCO](https://cocodataset.org) (val2017), só para treinar.
+O modelo vem do [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache 2.0). As imagens são dos conjuntos `davidemartinelli710/euro-coins-and-bills` (MIT) e `janstaffa/euro-coins-dataset` (Apache 2.0), no Kaggle, e `3v3r51nc3/eurocoin-vision-dataset` (MIT), no Hugging Face. As notas de 100 e 200 € vêm sobretudo de `angelocao339/money-count-corr1` (Apache 2.0), no Kaggle, com várias marcas corrigidas em `preparar.py`. As imagens oficiais das notas, com a palavra «specimen», são do [Banco Central Europeu](https://www.ecb.europa.eu/euro/banknotes/images/html/index.pt.html) e servem só para compor cenas de treino. As fotografias de 200 e 500 € com que se mede são da [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Euro_banknotes), e não entram no treino. As fotografias sem dinheiro são do conjunto [COCO](https://cocodataset.org) (val2017), só para treinar.
 
 ## Chave de assinatura
 

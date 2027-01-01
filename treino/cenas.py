@@ -6,13 +6,18 @@ from comum import ALTURA, CLASSES, LARGURA, MOEDAS, PRONTO, encaixar
 cv2.setNumThreads(1)
 # Em milímetros.
 DIAMETRO = {1: 16.25, 2: 18.75, 5: 21.25, 10: 19.75, 20: 22.25, 50: 24.25, 100: 23.25, 200: 25.75}
-NOTA = {500: (120, 62), 1000: (127, 67), 2000: (133, 72), 5000: (140, 77)}
+NOTA = {500: (120, 62), 1000: (127, 67), 2000: (133, 72), 5000: (140, 77), 10000: (147, 80), 20000: (153, 80), 50000: (160, 82)}
 
 
 class Cenas:
     def __init__(self, tamanho, exemplos=()):
         lista = json.loads((PRONTO / 'lista.json').read_text(encoding='utf8'))
         self.fotos = lista['treino'] + [*exemplos]
+        # As deste conjunto são muitas e quase só de notas: à parte, para não tirarem a vez às outras.
+        self.muitas = [f for f in self.fotos if f['imagem'].startswith('contagem')]
+        self.poucas = [f for f in self.fotos if not f['imagem'].startswith('contagem')]
+        # As que têm notas grandes são as que mais faltam.
+        self.com_grandes = [f for f in self.muitas if any(c[0] > 11 for c in f['caixas'])]
         self.vazias = lista['vazias']
         # As que o modelo já confundiu aparecem mais vezes.
         enganos = PRONTO / 'enganos.json'
@@ -23,6 +28,7 @@ class Cenas:
         for f in self.fotos:
             for k, c in enumerate(f['caixas']):
                 self.por_classe[c[0]].append((f, k))
+        self.soltas = {c: [(f, 0) for f in lista['soltas'] if f['caixas'][0][0] == c] for c in range(MOEDAS, len(CLASSES))}
 
     def __len__(self):
         return self.tamanho
@@ -71,7 +77,9 @@ class Cenas:
         return base.clip(0, 255).astype(np.uint8)
 
     def recorte(self, classe):
-        f, k = random.choice(self.por_classe[classe])
+        # As oficiais são iguais em todos os valores, no papel e no que trazem escrito: não dizem qual é.
+        sorte = 0 if classe < MOEDAS else 0.3 if len(self.por_classe[classe]) > 100 else 0.5 if len(self.por_classe[classe]) > 20 else 0.85
+        f, k = random.choice(self.soltas[classe] if random.random() < sorte or not self.por_classe[classe] else self.por_classe[classe])
         chave = f['imagem'], k
         if chave not in self.recortes:
             self.recortes[chave] = self.cortar_da_foto(f, k)
@@ -89,9 +97,9 @@ class Cenas:
     def composta(self):
         im = self.fundo(); caixas = []; ocupado = []
         # Quantos milímetros cabem na largura da imagem.
-        com_notas = random.random() < 0.35
+        com_notas = random.random() < 0.5
         px = LARGURA / (random.uniform(190, 330) if com_notas else random.uniform(75, 260))
-        lote = [random.choice([8, 9, 10, 11]) for _ in range(random.randint(1, 4))] if com_notas else []
+        lote = [random.choice([8, 9, 10, 11, 12, 13, 13, 14, 14]) for _ in range(random.randint(1, 4))] if com_notas else []
         lote += [random.randrange(MOEDAS) for _ in range(random.choice([0, 1, 2, 3, 4, 6, 9, 14]) if com_notas else random.choice([0, 1, 1, 2, 3, 4, 5, 7, 9, 12, 16, 22]))]
         for c in lote:
             p, razao = self.recorte(c)
@@ -116,7 +124,7 @@ class Cenas:
             else:
                 continue
             r = math.radians(angulo); cw, ch = (w, h) if moeda else (abs(w * math.cos(r)) + abs(h * math.sin(r)), abs(w * math.sin(r)) + abs(h * math.cos(r)))
-            colar(im, p, x, y, w, h, angulo, moeda)
+            colar(im, p if moeda else amarrotar(p), x, y, w, h, angulo, moeda)
             # O que ficou tapado por esta deixa de contar.
             if not moeda:
                 caixas = [k for k in caixas if not (abs(k[1] - x) < cw * 0.36 and abs(k[2] - y) < ch * 0.36)]
@@ -125,7 +133,8 @@ class Cenas:
         return im, caixas
 
     def a_serio(self):
-        f = random.choice(self.fotos); im = self.ler(f); H, W = im.shape[:2]
+        sorte = random.random()
+        f = random.choice(self.com_grandes if sorte < 0.15 else self.muitas if sorte < 0.4 else self.poucas); im = self.ler(f); H, W = im.shape[:2]
         so_moedas = all(c[0] < MOEDAS for c in f['caixas'])
         angulo = random.uniform(0, 360) if so_moedas else random.choice([0, 90, 180, 270]) + random.uniform(-7, 7)
         s = min(LARGURA / W, ALTURA / H) * random.uniform(0.6, 1.7)
@@ -150,6 +159,27 @@ def cortar(caixa):
     if x2 <= x1 or y2 <= y1 or (x2 - x1) * (y2 - y1) < 0.4 * w * h or min(x2 - x1, y2 - y1) < 6:
         return []
     return [[c, (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1]]
+
+
+def amarrotar(p):
+    """Uma nota usada: vincos, cor gasta e papel que não está direito. Os valores com poucas imagens precisam disto."""
+    H, W = p.shape[:2]
+    f = p.astype(np.float32)
+    for _ in range(random.choice((0, 1, 1, 2, 3))):
+        # De um lado do vinco fica mais escuro, e a diferença vai-se perdendo.
+        d = (np.arange(W) - random.uniform(0.15, 0.85) * W)[None, :] if random.random() < 0.7 else (np.arange(H) - random.uniform(0.2, 0.8) * H)[:, None]
+        f *= (1 + random.uniform(-0.22, 0.22) * np.sign(d) * np.exp(-np.abs(d) / (W * random.uniform(0.03, 0.3))))[..., None]
+    if random.random() < 0.5:
+        g = f.mean(2, keepdims=True); papel = np.float32([205, 218, 222]) * random.uniform(0.75, 1.05)
+        f = g + (f - g) * random.uniform(0.5, 1.1)
+        k = random.uniform(0, 0.3); f = f * (1 - k) + papel * k
+    f = f.clip(0, 255).astype(np.uint8)
+    if random.random() < 0.6:
+        q = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
+        m = cv2.getPerspectiveTransform(q, q * (1 - 0.08) + np.float32([W, H]) * np.random.uniform(0, 0.08, (4, 2)).astype(np.float32))
+        # As margens que sobram seguem a cor da borda.
+        f = cv2.warpPerspective(f, m, (W, H), borderMode=cv2.BORDER_REPLICATE)
+    return f
 
 
 def colar(im, p, x, y, w, h, angulo, moeda):
