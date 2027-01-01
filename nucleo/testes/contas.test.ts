@@ -63,7 +63,9 @@ describe('atualizar da versão 0.5.0', () => {
     const antes = await retrato();
 
     await migrar(bd);
-    expect(await retrato()).toEqual(antes);
+    // Só se acrescenta a regra dos juros que a app usava.
+    const definicoes = [{ chave: 'juros', valor: '1000:1000' }, ...antes.pop()!];
+    expect(await retrato()).toEqual([...antes, definicoes]);
     expect(await saldos()).toEqual({ Meu: 4000 });
     expect(await bd.ler('PRAGMA foreign_key_check')).toEqual([]);
     expect(await bd.ler('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }]);

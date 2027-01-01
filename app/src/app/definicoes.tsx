@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, View } from 'react-native';
-import { gravarBloqueio, gravarMostrar500, lerBloqueio, lerMostrar500, type Bd } from 'nucleo';
+import { descreverRegra, gravarBloqueio, gravarMostrar500, lerBloqueio, lerJuros, lerMostrar500, type Bd } from 'nucleo';
 import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
@@ -10,8 +10,8 @@ import { confirmarIdentidade, temBloqueioDeEcra } from '../identidade';
 import { useCores } from '../tema';
 
 async function lerEcra(bd: Bd) {
-  const [mostrar500, bloqueio] = await Promise.all([lerMostrar500(bd), lerBloqueio(bd)]);
-  return { mostrar500, bloqueio };
+  const [mostrar500, bloqueio, juros] = await Promise.all([lerMostrar500(bd), lerBloqueio(bd), lerJuros(bd)]);
+  return { mostrar500, bloqueio, juros };
 }
 
 export default function Definicoes() {
@@ -47,6 +47,11 @@ export default function Definicoes() {
         nota="Aparece na lista de notas e moedas"
         ligado={dados.mostrar500}
         aoMudar={mudar500}
+      />
+      <Botao
+        texto={`Juros das dívidas: ${dados.juros ? descreverRegra(dados.juros) : 'desligados'}`}
+        secundario
+        aoTocar={() => router.push('/juros')}
       />
       <Botao texto="Computador" secundario aoTocar={() => router.push('/computador')} />
       <Botao texto="Cópias de segurança" secundario aoTocar={() => router.push('/copias')} />

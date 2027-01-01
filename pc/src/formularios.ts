@@ -17,10 +17,12 @@ import {
   formatarDia,
   formatarDiferenca,
   formatarEuros,
+  jurosAoAlterar,
   lerCarteira,
   lerContas,
   lerDetalhe,
   lerEuros,
+  lerJuros,
   lerMexeCarteira,
   lerMostrar500,
   lerPessoas,
@@ -103,7 +105,7 @@ const registar: Formulario = {
     if (!sentido) throw new Error('Escolhe quem deve a quem.');
     const dataLimite = lerDataLimite(campos);
     if (dataLimite && dataLimite < diaDe(Date.now())) throw new Error('A data-limite já passou.');
-    const juros = campos.has('juros') ? calcularJuros(valor) : 0;
+    const juros = campos.has('juros') ? calcularJuros(valor, await lerJuros(bd)) : 0;
     const daCarteira = await lerTalvezCarteira(c, direcaoAoEmprestar(sentido), valor, campos);
     return { tipo, pessoa, sentido, valor, juros, descricao, dataLimite, ...daCarteira };
   },
@@ -115,17 +117,18 @@ const registar: Formulario = {
     const campos = escrito?.campos;
     // A pessoa pode vir da ficha dela.
     const valorDe = (nome: string) => (campos ?? url).get(nome) ?? '';
-    const [contas, conta, pessoas, mexe] = await Promise.all([
+    const [contas, conta, pessoas, regra, mexe] = await Promise.all([
       lerContas(bd),
       contaEscolhida(c, campos),
       lerPessoas(bd),
+      lerJuros(bd),
       campos ? campos.has('mexe') : lerMexeCarteira(bd),
     ]);
     const valor = lerEuros(valorDe('valor'));
     const sentido = lerSentido(campos);
     const direcao = divida ? sentido && direcaoAoEmprestar(sentido) : tipo === 'gasto' ? 'sai' : 'entra';
     const notas = valor && direcao && (!divida || mexe) ? await notasDe(bd, direcao, valor, campos) : null;
-    const juros = divida && valor && campos?.has('juros') ? calcularJuros(valor) : 0;
+    const juros = divida && valor && campos?.has('juros') ? calcularJuros(valor, regra) : 0;
     return html`<h1>Registar</h1>
       ${separadores(TIPOS, tipo, (id) => `/registar?tipo=${id}`)}
       ${emDuasColunas(
@@ -144,7 +147,7 @@ const registar: Formulario = {
           <label>Descrição (opcional) <input name="descricao" autocomplete="off" value="${valorDe('descricao')}" /></label>
           ${divida &&
           html`<label>Pagar até (opcional) <input type="date" name="limite" min="${diaDe(Date.now())}" value="${valorDe('limite')}" /></label>
-            ${opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}`}
+            ${regra && opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}`}
           ${escolherConta(c, contas, conta, divida ? 'Conta, se mexeu na carteira' : 'Conta')}`,
         notas,
         [
@@ -252,7 +255,7 @@ const naDivida: Formulario = {
       ...(await lerTalvezCarteira(c, direcao, valor, campos)),
     };
     if (fazer !== 'extra') return { tipo: 'pagamento', ...comum };
-    return { tipo: 'extra', juros: campos.has('juros') ? calcularJuros(valor) : 0, ...comum };
+    return { tipo: 'extra', juros: campos.has('juros') ? calcularJuros(valor, await lerJuros(c.bd)) : 0, ...comum };
   },
 
   async pagina(c, escrito) {
@@ -261,9 +264,10 @@ const naDivida: Formulario = {
     const id = encodeURIComponent(c.url.get('id') ?? '');
     const fazer = lerFazer(c.url, d);
     const campos = escrito?.campos;
-    const [contas, conta, mexe] = await Promise.all([
+    const [contas, conta, regra, mexe] = await Promise.all([
       lerContas(bd),
       contaEscolhida(c, campos),
+      lerJuros(bd),
       campos ? campos.has('mexe') : lerMexeCarteira(bd),
     ]);
     const pagou = d.sentido === 'devem_me' ? 'Pagou' : 'Paguei';
@@ -271,7 +275,7 @@ const naDivida: Formulario = {
     const valor = fazer === 'tudo' ? d.falta : lerEuros(campos?.get('valor') ?? '');
     const direcao = fazer === 'extra' ? direcaoAoEmprestar(d.sentido) : direcaoAoPagar(d.sentido);
     const notas = valor && mexe ? await notasDe(bd, direcao, valor, campos) : null;
-    const juros = fazer === 'extra' && valor && campos?.has('juros') ? calcularJuros(valor) : 0;
+    const juros = fazer === 'extra' && valor && campos?.has('juros') ? calcularJuros(valor, regra) : 0;
     const passaA = fazer === 'extra' && valor ? d.falta + valor + juros : null;
     const { abate } = dividirPagamento(d.falta, valor ?? 0);
     return html`${await detalheDaDivida(bd, d, c.marcas)}
@@ -284,7 +288,7 @@ const naDivida: Formulario = {
           <input type="hidden" name="falta" value="${campos?.get('falta') ?? d.falta}" />
           ${fazer !== 'tudo' && campoValor(campos?.get('valor') ?? '', true)}
           <label>Motivo (opcional) <input name="descricao" autocomplete="off" value="${campos?.get('descricao')}" /></label>
-          ${fazer === 'extra' && opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}
+          ${fazer === 'extra' && regra && opcao('checkbox', 'juros', 'Com juros', !!campos?.has('juros'))} ${opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}
           ${escolherConta(c, contas, conta, 'Conta, se mexeu na carteira')}`,
         notas,
         [
@@ -340,9 +344,6 @@ const exigirRegisto = async ({ bd, url }: Contexto): Promise<DetalheRegisto> => 
 };
 
 const valorGravado = (r: DetalheRegisto) => r.divida?.valor ?? r.transferencia?.valor ?? Math.abs(r.carteira ?? 0);
-const jurosDe = (r: DetalheRegisto, valor: number) =>
-  // Se o valor não mudou, os juros ficam como foram combinados na altura.
-  r.divida?.juros && valor === r.divida.valor ? r.divida.juros : calcularJuros(valor);
 const registadaDe = (r: DetalheRegisto): Registada => ({
   carteira: r.carteiraAntes,
   corrigida: r.troca && { valor: valorGravado(r), troca: r.troca },
@@ -386,7 +387,7 @@ const noRegisto: Formulario = {
       edicao: {
         ...base,
         valor,
-        juros: campos.has('juros') ? jurosDe(r, valor) : 0,
+        juros: campos.has('juros') ? jurosAoAlterar(valor, r.divida, await lerJuros(c.bd)) : 0,
         dataLimite: lerDataLimite(campos),
         troca: notas && notas.troca,
         excessoComoDivida: campos.has('excesso'),
@@ -402,7 +403,7 @@ const noRegisto: Formulario = {
     const recontagem = r.tipo === 'recontagem';
     const nova = r.tipo === 'divida_nova';
     const visto = campos?.get('visto') ?? marcaDoRegisto(r);
-    const contas = await lerContas(c.bd);
+    const [contas, regra] = await Promise.all([lerContas(c.bd), lerJuros(c.bd)]);
     // Uma conta já apagada não está na lista, mas é a deste registo.
     const contasCom = ({ id, nome }: { id: number; nome: string }) =>
       contas.some((x) => x.id === id) ? contas : [...contas, { id, nome, saldo: 0 }];
@@ -427,12 +428,12 @@ const noRegisto: Formulario = {
           <label>${divida && !nova ? 'Motivo' : 'Descrição'} <input name="descricao" autocomplete="off" value="${escritoOu('descricao', nova ? divida?.descricao : r.descricao)}" /></label>
           <label>Data <input type="date" name="dia" required max="${diaDe(Date.now())}" value="${escritoOu('dia', diaDe(r.data))}" /></label>
           ${nova && html`<label>Pagar até (opcional) <input type="date" name="limite" value="${escritoOu('limite', r.dataLimite)}" /></label>`}
-          ${divida && r.tipo !== 'divida_pagamento' && opcao('checkbox', 'juros', 'Com juros', comJuros)}
+          ${divida && r.tipo !== 'divida_pagamento' && (regra || divida.juros > 0) && opcao('checkbox', 'juros', 'Com juros', comJuros)}
           ${divida && opcao('checkbox', 'mexe', 'Mexeu na carteira', mexe)}
           ${escolherConta(c, contasCom(r.conta), conta, transferencia ? 'De' : recontagem ? 'De que conta é a diferença' : 'Conta')}
           ${transferencia && escolherConta(c, contasCom(transferencia.para), refEscrita(campos, 'para') ?? c.marcas.conta(transferencia.para.id), 'Para', 'para')}`,
         notas ?? (recontagem ? html`<h2 style="margin-top:0">Contaste ${formatarEuros(total(contadas))}</h2>${contagem(contadas, !!contadas[NOTA_500] || (await lerMostrar500(c.bd)))}` : null),
-        [comJuros && !!divida && !!valor && r.tipo !== 'divida_pagamento' && `Juros: ${formatarEuros(jurosDe(r, valor))}.`],
+        [comJuros && !!divida && !!valor && r.tipo !== 'divida_pagamento' && `Juros: ${formatarEuros(jurosAoAlterar(valor, divida, regra))}.`],
         'Gravar alterações',
       )}
       <details class="apagar" id="apagar">

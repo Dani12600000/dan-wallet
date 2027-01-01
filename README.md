@@ -1,6 +1,24 @@
-# dan-wallet
+# Dan-Wallet
 
-App Android de uso pessoal para o dinheiro físico na carteira e as dívidas com outras pessoas.
+Uma carteira para o dinheiro físico: quantas notas e moedas tens, quanto somam, e quem deve a quem. Os teus dados ficam no teu telemóvel. Não há contas, nem login, nem servidores.
+
+## De onde vem
+
+Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet. Servia só para eu saber quanto dinheiro trazia comigo e o que me deviam. Foi crescendo, e achei melhor deixá-la pública, para quem lhe quiser dar uso.
+
+## O que faz
+
+- **Carteira:** sabe quantas notas e moedas tens de cada valor e, ao gastar ou receber, propõe as que entregas e o troco.
+- **Câmara:** conta as notas e moedas que estão à frente do telemóvel, ao vivo e sem internet, e confere o troco. Ainda não reconhece as notas de 100, 200 e 500 €.
+- **Dívidas:** quem te deve e a quem deves, com pagamentos em partes, data-limite e uma imagem para enviar à pessoa. Os juros são opcionais, com a percentagem e o mínimo que escolheres.
+- **Contas:** separa dinheiro de donos diferentes que anda na mesma carteira.
+- **Histórico:** pesquisar, corrigir e apagar registos antigos. O resto recalcula-se sozinho.
+- **Computador:** faz quase tudo o mesmo numa página no computador, ligada ao telemóvel pela rede de casa.
+- **Privacidade:** esconder os valores, abrir com a impressão digital e cópias de segurança.
+
+É para Android, em português e só com euros.
+
+## Como está organizado
 
 - `nucleo/`: regras do dinheiro e base de dados, em TypeScript puro, com testes.
 - `app/`: a app, em Expo. O nome visível está em `app/nome.json`.
@@ -19,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File scripts/apk.ps1 -Real
 powershell -ExecutionPolicy Bypass -File scripts/apk.ps1
 ```
 
-Os dois últimos geram `apk/carteira.apk` (a app a sério) e `apk/carteira-testes.apk` (app separada, com dados próprios). Com `-Instalar`, instalam no telemóvel ligado por cabo. Precisam do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
+Os dois últimos geram `apk/dan-wallet.apk` (a app a sério) e `apk/dan-wallet-testes.apk` (app separada, com dados próprios). Com `-Instalar`, instalam no telemóvel ligado por cabo. O primeiro precisa da chave de assinatura (mais abaixo); para experimentar, usa o segundo. Precisam do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
 
 Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
 

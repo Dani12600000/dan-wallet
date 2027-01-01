@@ -13,7 +13,16 @@ export * from './bd/migracoes';
 export * from './bd/carteira';
 export { CONTA_INICIAL, apagarConta, criarConta, lerContas, lerUltimaConta, mudarNomeDaConta, proporPassagem, transferir } from './bd/contas';
 export type { Conta, Transferencia } from './bd/contas';
-export { gravarBloqueio, gravarEsconderValores, gravarMexeCarteira, lerBloqueio, lerEsconderValores, lerMexeCarteira } from './bd/definicoes';
+export {
+  gravarBloqueio,
+  gravarEsconderValores,
+  gravarJuros,
+  gravarMexeCarteira,
+  lerBloqueio,
+  lerEsconderValores,
+  lerJuros,
+  lerMexeCarteira,
+} from './bd/definicoes';
 export * from './bd/dividas';
 export {
   apagarRegisto,

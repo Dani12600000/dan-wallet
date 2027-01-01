@@ -1,3 +1,4 @@
+import { TAXA_MAXIMA, type RegraJuros } from '../juros';
 import type { Bd } from './bd';
 
 export async function lerDefinicao(bd: Bd, chave: string): Promise<string | undefined> {
@@ -38,4 +39,20 @@ export async function lerEsconderValores(bd: Bd): Promise<boolean> {
 
 export async function gravarEsconderValores(bd: Bd, esconder: boolean): Promise<void> {
   await bd.transacao(() => gravarDefinicao(bd, 'esconder_valores', esconder ? '1' : '0'));
+}
+
+/** A regra dos juros das dívidas, ou null se não se usam. */
+export async function lerJuros(bd: Bd): Promise<RegraJuros | null> {
+  const partes = /^(\d+):(\d+)$/.exec((await lerDefinicao(bd, 'juros')) ?? '');
+  return partes && { minimo: Number(partes[1]), taxa: Number(partes[2]) };
+}
+
+export async function gravarJuros(bd: Bd, regra: RegraJuros | null): Promise<void> {
+  if (regra) {
+    const { minimo, taxa } = regra;
+    if (!Number.isSafeInteger(minimo) || minimo < 0 || !Number.isSafeInteger(taxa) || taxa < 0) throw new Error('A regra dos juros não está certa.');
+    if (taxa > TAXA_MAXIMA) throw new Error('Os juros não podem passar de 100%.');
+    if (!minimo && !taxa) throw new Error('Escreve uma percentagem, um mínimo ou os dois.');
+  }
+  await bd.transacao(() => gravarDefinicao(bd, 'juros', regra ? `${regra.minimo}:${regra.taxa}` : ''));
 }

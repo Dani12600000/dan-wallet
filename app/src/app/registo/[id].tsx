@@ -6,7 +6,6 @@ import {
   ErroExcesso,
   NOTA_500,
   apagarRegisto,
-  calcularJuros,
   diaDe,
   direcaoDoItem,
   editarRegisto,
@@ -14,8 +13,10 @@ import {
   formatarDataHora,
   formatarDia,
   formatarEuros,
+  jurosAoAlterar,
   lerDetalhe,
   lerDia,
+  lerJuros,
   mudarDia,
   tituloDoItem,
   total,
@@ -58,6 +59,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
   const { bd, dadosMudaram } = useBd();
   const { aGravar, gravar } = useGravar();
   const { gravar: apagar } = useGravar('Não apaguei');
+  const { dados: regra = null } = useDados(lerJuros);
   const { tipo, divida, transferencia } = registo;
   const recontagem = tipo === 'recontagem';
   const nova = tipo === 'divida_nova';
@@ -80,8 +82,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
   const dataLimite = limite ? lerDia(limite, hoje) : null;
   const limiteInvalido = limite !== '' && !dataLimite;
   const valor = valorDe(texto);
-  // Se o valor não mudou, os juros ficam como foram combinados na altura.
-  const juros = !comJuros || valor === null ? 0 : divida?.juros && valor === divida.valor ? divida.juros : calcularJuros(valor);
+  const juros = comJuros && valor !== null ? jurosAoAlterar(valor, divida, regra) : 0;
 
   const [registada] = useState({
     carteira: registo.carteiraAntes,
@@ -176,7 +177,7 @@ function Formulario({ registo }: { registo: DetalheRegisto }) {
         </View>
       </View>
       {nova && <CampoData nome="Data-limite (opcional)" texto={limite} aoMudar={setLimite} invalida={limiteInvalido} />}
-      {divida && tipo !== 'divida_pagamento' && (
+      {divida && tipo !== 'divida_pagamento' && (regra || divida.juros > 0) && (
         <Opcao texto={juros > 0 ? `Com juros: +${formatarEuros(juros)}` : 'Com juros'} ligada={comJuros} aoMudar={setComJuros} />
       )}
       {divida && <Opcao texto="Mexeu na minha carteira" ligada={mexe} aoMudar={setMexe} />}

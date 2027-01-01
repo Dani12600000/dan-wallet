@@ -13,6 +13,7 @@ import {
   criarDivida,
   escreverQr,
   gravarMovimento,
+  gravarJuros,
   gravarRecontagem,
   gravarRemoto,
   lerCarteira,
@@ -59,7 +60,7 @@ async function dadosDoTelemovel(encher: (bd: Bd) => Promise<unknown> = async () 
   return copia.export();
 }
 
-const exemplo = () =>
+const exemplo = (comJuros = true) =>
   dadosDoTelemovel(async (bd) => {
     await gravarRecontagem(bd, { 2000: 3, 50: 2 }, new Date(2026, 11, 30, 10, 0).getTime());
     const { dividaId } = await criarDivida(
@@ -68,6 +69,7 @@ const exemplo = () =>
       new Date(2026, 11, 30, 11, 0).getTime(),
     );
     await registarPagamento(bd, dividaId, 250, {}, new Date(2026, 11, 30, 12, 0).getTime());
+    if (comJuros) await gravarJuros(bd, { minimo: 1000, taxa: 1000 });
   });
 
 describe('cifra e cofre', () => {
@@ -442,6 +444,12 @@ describe('programa', () => {
       expect(await texto('/dividas')).toContain('↑ Eu devo: 4,00 €');
       await gravar(`${divida}&fazer=extra`, { falta: '0', valor: '5', juros: 'on' });
       expect(await texto(divida!)).toContain('15,00 €');
+    });
+
+    it('só oferece os juros a quem os ligou na app', async () => {
+      expect(await texto('/registar?tipo=divida')).toContain('Com juros');
+      await telemovel(d, 'enviar', await exemplo(false));
+      expect(await texto('/registar?tipo=divida')).not.toContain('Com juros');
     });
 
     it('reconta a carteira', async () => {

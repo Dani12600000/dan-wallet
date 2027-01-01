@@ -127,6 +127,10 @@ export const MIGRACOES: readonly string[] = [
   `
   ALTER TABLE recebido ADD COLUMN conta_id INTEGER;
   `,
+  // Os juros passam a ser uma escolha. Quem já usava a app fica com a regra que ela tinha: 10%, no mínimo 10 €.
+  `
+  INSERT OR IGNORE INTO definicao (chave, valor) SELECT 'juros', '1000:1000' WHERE EXISTS (SELECT 1 FROM acao);
+  `,
 ];
 
 export class ErroVersaoFutura extends Error {

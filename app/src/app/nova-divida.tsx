@@ -9,6 +9,7 @@ import {
   direcaoAoEmprestar,
   formatarEuros,
   lerDia,
+  lerJuros,
   lerPessoas,
   limparNome,
   type Sentido,
@@ -34,6 +35,7 @@ export default function NovaDivida() {
   const { bd, avisarGravada } = useBd();
   const { aGravar, gravar } = useGravar();
   const { dados: pessoas = [] } = useDados(lerPessoas);
+  const { dados: regra = null } = useDados(lerJuros);
 
   const [valor, setValor] = useState('');
   const [pessoa, setPessoa] = useState(parametros.pessoa ?? '');
@@ -46,7 +48,7 @@ export default function NovaDivida() {
   const [aEscolher, setAEscolher] = useState<Sentido | null>(null);
 
   const centimos = valorDe(valor);
-  const juros = comJuros && centimos !== null ? calcularJuros(centimos) : 0;
+  const juros = comJuros && centimos !== null ? calcularJuros(centimos, regra) : 0;
   const fica = (centimos ?? 0) + juros;
   const nome = limparNome(pessoa);
   const dataLimite = limite ? lerDia(limite, diaDe(Date.now())) : null;
@@ -101,7 +103,7 @@ export default function NovaDivida() {
       rodape={
         <>
           <View style={estilos.opcoes}>
-            <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />
+            {regra && <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />}
             <Opcao texto="Mexeu na carteira" ligada={mexe} aoMudar={mudarMexe} />
           </View>
           <Texto tamanho="pequeno" suave style={{ textAlign: 'center' }}>

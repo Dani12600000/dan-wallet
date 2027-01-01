@@ -6,13 +6,17 @@ import {
   calcularJuros,
   combinar,
   criarDivida,
+  descreverRegra,
   desfazer,
+  gravarJuros,
   gravarMexeCarteira,
   gravarMovimento,
   gravarRecontagem,
+  jurosAoAlterar,
   lerCarteira,
   lerDivida,
   lerDividas,
+  lerJuros,
   lerMexeCarteira,
   lerRegistos,
   migrar,
@@ -94,6 +98,8 @@ describe('escolher notas e moedas', () => {
   });
 });
 
+const REGRA = { minimo: 1000, taxa: 1000 };
+
 describe('juros', () => {
   it.each([
     [1000, 1000],
@@ -103,7 +109,41 @@ describe('juros', () => {
     [15000, 1500],
     [20000, 2000],
     [12345, 1235],
-  ])('%i cêntimos pagam %i', (valor, juros) => expect(calcularJuros(valor)).toBe(juros));
+  ])('%i cêntimos pagam %i', (valor, juros) => expect(calcularJuros(valor, REGRA)).toBe(juros));
+
+  it('cada regra dá os seus, e sem regra não há', () => {
+    expect(calcularJuros(20000, null)).toBe(0);
+    expect(calcularJuros(20000, { minimo: 0, taxa: 250 })).toBe(500);
+    expect(calcularJuros(20000, { minimo: 300, taxa: 0 })).toBe(300);
+  });
+
+  it('ao alterar, ficam os combinados se o valor ou a regra não deixarem fazer outra conta', () => {
+    const antes = { valor: 1000, juros: 700 };
+    expect(jurosAoAlterar(1000, antes, REGRA)).toBe(700);
+    expect(jurosAoAlterar(20000, antes, REGRA)).toBe(2000);
+    expect(jurosAoAlterar(20000, antes, null)).toBe(700);
+    expect(jurosAoAlterar(1000, { valor: 1000, juros: 0 }, REGRA)).toBe(1000);
+  });
+
+  it('a regra descreve-se por palavras', () => {
+    const texto = (minimo: number, taxa: number) => descreverRegra({ minimo, taxa }).replace('\u00a0', ' ');
+    expect(texto(1000, 1000)).toBe('10%, no mínimo 10,00 €');
+    expect(texto(0, 250)).toBe('2,5%');
+    expect(texto(500, 0)).toBe('5,00 € fixos');
+  });
+
+  it('a regra grava-se, desliga-se e recusa o que não faz sentido', async () => {
+    const bd = abrirBdNode();
+    await migrar(bd);
+    expect(await lerJuros(bd)).toBeNull();
+    await gravarJuros(bd, { minimo: 0, taxa: 250 });
+    expect(await lerJuros(bd)).toEqual({ minimo: 0, taxa: 250 });
+    await expect(gravarJuros(bd, { minimo: 0, taxa: 0 })).rejects.toThrow('Escreve uma percentagem');
+    await expect(gravarJuros(bd, { minimo: 0, taxa: 10001 })).rejects.toThrow('100%');
+    expect(await lerJuros(bd)).toEqual({ minimo: 0, taxa: 250 });
+    await gravarJuros(bd, null);
+    expect(await lerJuros(bd)).toBeNull();
+  });
 });
 
 describe('gravar', () => {
@@ -139,7 +179,7 @@ describe('gravar', () => {
   it('empresto 10 € com juros: a carteira perde 10 €, a dívida fica em 20 €', async () => {
     const { dividaId, acaoId } = await criarDivida(
       bd,
-      { pessoa: 'Pai', sentido: 'devem_me', valor: 1000, juros: calcularJuros(1000), troca: { sai: { 1000: 1 }, entra: {} } },
+      { pessoa: 'Pai', sentido: 'devem_me', valor: 1000, juros: calcularJuros(1000, REGRA), troca: { sai: { 1000: 1 }, entra: {} } },
       2,
     );
     expect((await lerDivida(bd, dividaId))!.falta).toBe(2000);
@@ -196,6 +236,8 @@ it('quem vem da versão anterior mantém as dívidas, sem juros', async () => {
     INSERT INTO divida_registo (divida_id, acao_id, tipo, valor) VALUES (1, 1, 'inicial', 1000);`);
   await prepararCopia(bd);
   expect(await lerRegistos(bd, 1)).toMatchObject([{ valor: 1000, juros: 0 }]);
+  // Fica com a regra que a app tinha antes de se poder escolher.
+  expect(await lerJuros(bd)).toEqual(REGRA);
 
   // E uma cópia feita nessa versão repõe-se na atual.
   const atual = abrirBdNode();

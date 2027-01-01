@@ -10,6 +10,7 @@ import {
   esconder,
   formatarEuros,
   lerDivida,
+  lerJuros,
   registarPagamento,
   type Bd,
   type Troca,
@@ -34,6 +35,7 @@ export default function Valor() {
   const { aGravar, gravar } = useGravar();
   const { mexe, mudar: mudarMexe } = useMexeCarteira();
   const { dados: divida } = useDados(useCallback((b: Bd) => lerDivida(b, id), [id]));
+  const { dados: regra = null } = useDados(lerJuros);
   const [texto, setTexto] = useState('');
   const [motivo, setMotivo] = useState('');
   const [comJuros, setComJuros] = useState(false);
@@ -42,7 +44,7 @@ export default function Valor() {
   if (!divida) return null;
 
   const valor = valorDe(texto);
-  const juros = extra && comJuros && valor !== null ? calcularJuros(valor) : 0;
+  const juros = extra && comJuros && valor !== null ? calcularJuros(valor, regra) : 0;
   const devemMe = divida.sentido === 'devem_me';
   const excesso = extra || valor === null ? 0 : dividirPagamento(divida.falta, valor).excesso;
 
@@ -98,7 +100,7 @@ export default function Valor() {
       rodape={
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-            {extra && <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />}
+            {extra && regra && <Opcao texto="Com juros" ligada={comJuros} aoMudar={setComJuros} />}
             <Opcao texto="Mexeu na carteira" ligada={mexe} aoMudar={mudarMexe} />
           </View>
           <Botao

@@ -87,7 +87,7 @@ if ($Real) {
   $certificado = (& $assinador.FullName verify --print-certs $feito) -join "`n"
   if ($LASTEXITCODE -ne 0 -or $certificado -notmatch $esperada) { throw 'O APK nao esta assinado com a chave definitiva.' }
 }
-$apk = Join-Path $pasta $(if ($Real) { 'carteira.apk' } else { 'carteira-testes.apk' })
+$apk = Join-Path $pasta $(if ($Real) { 'dan-wallet.apk' } else { 'dan-wallet-testes.apk' })
 Copy-Item $feito $apk -Force
 Write-Host "APK: $apk"
 
