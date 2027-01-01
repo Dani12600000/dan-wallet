@@ -13,8 +13,7 @@ import { build as juntar } from 'esbuild';
 const requer = createRequire(import.meta.url);
 const aqui = (caminho) => fileURLToPath(new URL(caminho, import.meta.url));
 const lerJson = (caminho) => JSON.parse(readFileSync(aqui(caminho), 'utf8'));
-const { version } = lerJson('package.json');
-const { nome } = lerJson('../app/nome.json');
+const { nome, versao: version } = lerJson('../app/nome.json');
 const pronto = aqui('pronto');
 
 rmSync(pronto, { recursive: true, force: true });
@@ -61,6 +60,8 @@ await empacotar({
     productName: nome,
     copyright: nome,
     electronVersion: requer('electron/package.json').version,
+    // Onde o programa instalado procura versões novas (src/atualizar.ts).
+    publish: { provider: 'github', owner: 'Dani12600000', repo: 'dan-wallet' },
     directories: { app: 'pronto', output: 'instaladores' },
     icon: aqui('../app/assets/icone.png'),
     electronLanguages: ['pt-PT', 'pt_PT', 'en-US', 'en'],

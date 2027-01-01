@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BrowserWindow, Menu, app, dialog, nativeTheme, session } from 'electron';
 import { nome } from '../../app/nome.json';
+import { procurarAtualizacoes } from './atualizar';
 import { escolherPasta, explicarArranque, portaDaPagina } from './pasta';
 import { arrancar, type Programa } from './servidor';
 
@@ -22,7 +23,7 @@ function abrirJanela(url: string): void {
     title: nome,
     backgroundColor: fundo(),
     show: false,
-    icon: process.platform === 'linux' ? join(__dirname, 'icone.png') : undefined,
+    ...(process.platform === 'linux' && { icon: join(__dirname, 'icone.png') }),
     // Sem "persist:", os cookies e as páginas vistas só existem em memória.
     webPreferences: { partition: 'pagina', sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
@@ -70,6 +71,7 @@ async function comecar(): Promise<void> {
   const pasta = escolherPasta([app.getPath('documents'), join(homedir(), 'Documents')]);
   programa = await arrancar(pasta, portaDaPagina());
   abrirJanela(programa.url);
+  procurarAtualizacoes();
 }
 
 // Abrir outra vez o programa só traz para a frente a janela que já existe.

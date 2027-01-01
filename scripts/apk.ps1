@@ -63,7 +63,7 @@ try {
   }
   Push-Location app
   try {
-    if (Test-Mudou 'android' (@('..\package-lock.json', 'package.json', 'app.config.ts', 'nome.json') + (Get-ChildItem assets, plugins -File -ErrorAction SilentlyContinue).FullName) $env:VARIANTE) {
+    if (Test-Mudou 'android' (@('..\package-lock.json', 'package.json', 'app.config.ts', 'nome.json') + (Get-ChildItem assets, plugins -File -ErrorAction SilentlyContinue).FullName) "$env:VARIANTE$env:DAN_WALLET_ATUALIZACOES") {
       Invoke-Passo 'Projeto Android' { npx expo prebuild --platform android --no-install --clean }
       Set-Content $registo $soma
     }

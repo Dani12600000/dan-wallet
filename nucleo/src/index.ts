@@ -37,3 +37,4 @@ export * from './bd/remoto';
 export * from './bd/imagem';
 export * from './bd/desfazer';
 export * from './bd/copia';
+export * from './atualizacao';

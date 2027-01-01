@@ -1,6 +1,6 @@
 # Dan-Wallet
 
-Uma carteira para o dinheiro físico: quantas notas e moedas tens, quanto somam, e quem deve a quem. Os teus dados ficam no teu telemóvel. Não há contas, nem login, nem servidores.
+Uma carteira para o dinheiro físico: quantas notas e moedas tens, quanto somam, e quem deve a quem. Os teus dados ficam no teu telemóvel. Não há contas, nem login, nem servidores. A única coisa que vai à internet é a pergunta ao GitHub se há uma versão nova, e não leva nada teu.
 
 ## De onde vem
 
@@ -21,10 +21,11 @@ Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet
 ## Como está organizado
 
 - `nucleo/`: regras do dinheiro e base de dados, em TypeScript puro, com testes.
-- `app/`: a app, em Expo. O nome visível está em `app/nome.json`.
+- `app/`: a app, em Expo. O nome visível e a versão estão em `app/nome.json`.
 - `pc/`: o programa do computador: recebe os dados da app e mostra-os numa página, dentro de uma janela própria.
 - `treino/`: ensinar a câmara a reconhecer notas e moedas, em Python.
-- `scripts/`: gerar e instalar o APK.
+- `scripts/`: gerar e instalar o APK, e publicar versões.
+- `NOVIDADES.md`: o que mudou em cada versão.
 - `IDEIAS.md`: sugestões por fazer.
 
 ## Comandos
@@ -39,7 +40,21 @@ powershell -ExecutionPolicy Bypass -File scripts/apk.ps1
 
 Os dois últimos geram `apk/dan-wallet.apk` (a app a sério) e `apk/dan-wallet-testes.apk` (app separada, com dados próprios). Com `-Instalar`, instalam no telemóvel ligado por cabo. O primeiro precisa da chave de assinatura (mais abaixo); para experimentar, usa o segundo. Precisam do JDK 17 em `%USERPROFILE%\.jdks` e do Android SDK em `%LOCALAPPDATA%\Android\Sdk`.
 
-Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
+## Publicar uma versão
+
+O telemóvel e o computador têm sempre o mesmo número. Sobe `versao` em `app/nome.json`, escreve o que mudou em `NOVIDADES.md`, faz commit e push, e corre:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/release.ps1
+powershell -ExecutionPolicy Bypass -File scripts/release.ps1 -Publicar
+```
+
+O primeiro corre os testes, faz o APK e cria no GitHub uma release em rascunho, que só o dono vê. O GitHub junta-lhe os instaladores do computador em uns minutos. O segundo confirma que não falta nenhum ficheiro e publica-a. Só a partir daí é que as apps a encontram, e só se o repositório for público.
+
+- **No telemóvel**, a app avisa no início, descarrega o APK e abre a instalação do Android (`app/src/atualizar.ts`). O Android só aceita versões assinadas com a mesma chave. O Play Protect da Google pode propor analisar a app, por não vir da Play Store; é normal. A app de testes não procura versões.
+- **No Windows e no Linux**, o programa descarrega a versão nova sozinho, confere-a e pergunta quando a instala (`pc/src/atualizar.ts`). O `.deb` pede a palavra-passe do computador.
+- **No Mac**, só avisa e abre a página: instalar sozinho obriga a uma conta paga da Apple.
+- Para simular no emulador, gera a app de testes com `DAN_WALLET_ATUALIZACOES` a apontar para um ficheiro com o formato da resposta do GitHub.
 
 ## No computador
 
@@ -66,7 +81,7 @@ npm run instalador
 node pc/testes/janela.mjs pc/instaladores/win-unpacked/Dan-Wallet.exe
 ```
 
-O primeiro abre a janela a partir do código. O segundo faz o instalador do sistema onde corre, em `pc/instaladores`. O terceiro abre o programa já feito, numa pasta à parte, e confirma que funciona. Os de Linux (`.deb` e AppImage) e de Mac (`.dmg`) fazem-se no GitHub, em Actions → "Programa do computador". A janela está em `pc/src/janela.ts` e os instaladores em `pc/instalador.mjs`; a versão é a de `pc/package.json`.
+O primeiro abre a janela a partir do código. O segundo faz o instalador do sistema onde corre, em `pc/instaladores`. O terceiro abre o programa já feito, numa pasta à parte, e confirma que funciona. Os de Linux (`.deb` e AppImage) e de Mac (`.dmg`) fazem-se no GitHub, em Actions → "Programa do computador". A janela está em `pc/src/janela.ts` e os instaladores em `pc/instalador.mjs`.
 
 ## Câmara
 

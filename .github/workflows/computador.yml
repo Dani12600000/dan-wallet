@@ -1,6 +1,12 @@
 # Os instaladores de Linux e Mac só se fazem em Linux e Mac.
 name: Programa do computador
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release em rascunho onde os juntar, como v1.2.3. Vazio, só os faz e experimenta.
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -14,8 +20,8 @@ jobs:
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -34,13 +40,38 @@ jobs:
       - name: Experimentar no Windows
         if: runner.os == 'Windows'
         run: node pc/testes/janela.mjs pc/instaladores/win-unpacked/Dan-Wallet.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Dan-Wallet-${{ runner.os }}
+          # Os .yml e .blockmap são o que o programa instalado lê para se atualizar.
           path: |
             pc/instaladores/*.exe
+            pc/instaladores/*.exe.blockmap
             pc/instaladores/*.deb
             pc/instaladores/*.AppImage
             pc/instaladores/*.dmg
+            pc/instaladores/latest*.yml
+            !pc/instaladores/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
+
+  juntar:
+    if: inputs.release != ''
+    needs: instalador
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: ficheiros
+          merge-multiple: true
+      - name: Juntar à release em rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          # Uma release já publicada não se altera: há quem já a tenha descarregado.
+          test "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = true
+          gh release upload "$RELEASE" ficheiros/* --clobber

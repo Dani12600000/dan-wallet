@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { formatarEuros, lerCarteira, lerContas, lerTotaisDividas, resumir, type Bd, type Direcao, type Sentido } from 'nucleo';
 import { nome } from '../../nome.json';
 import { useDados } from '../bd/contexto';
+import { useVersaoNova } from '../atualizar';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
 import { BotaoOlho } from '../componentes/BotaoOlho';
@@ -23,6 +24,7 @@ export default function Inicio() {
   const cores = useCores();
   const escondidos = use(Escondidos);
   const { dados, erro, recarregar } = useDados(lerInicio);
+  const nova = useVersaoNova();
 
   if (erro) return <Aviso titulo="Não consegui ler os dados" texto={erro} acao="Tentar outra vez" aoTocar={recarregar} />;
   if (!dados) return null;
@@ -50,6 +52,7 @@ export default function Inicio() {
         </View>
       }
     >
+      {nova && <Botao texto={`Há uma versão nova: ${nova.versao}`} secundario aoTocar={() => router.push('/versao')} />}
       <Pressable accessibilityRole="button" onPress={verCarteira} style={estilos.total}>
         <Texto suave>Na carteira ›</Texto>
         <Texto tamanho="enorme" forte adjustsFontSizeToFit numberOfLines={1}>

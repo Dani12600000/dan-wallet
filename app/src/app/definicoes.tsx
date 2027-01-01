@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, View } from 'react-native';
 import { descreverRegra, gravarBloqueio, gravarMostrar500, lerBloqueio, lerJuros, lerMostrar500, type Bd } from 'nucleo';
+import { versao } from '../../nome.json';
 import { useBd, useDados, useGravar } from '../bd/contexto';
 import { Aviso } from '../componentes/Aviso';
 import { Botao } from '../componentes/Botao';
@@ -55,6 +56,7 @@ export default function Definicoes() {
       />
       <Botao texto="Computador" secundario aoTocar={() => router.push('/computador')} />
       <Botao texto="Cópias de segurança" secundario aoTocar={() => router.push('/copias')} />
+      <Botao texto={`Versão ${versao}`} secundario aoTocar={() => router.push('/versao')} />
     </Ecra>
   );
 }
