@@ -1,0 +1,46 @@
+# Os instaladores de Linux e Mac só se fazem em Linux e Mac.
+name: Programa do computador
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -w pc
+      - run: npm run instalador
+      # Experimenta o que a pessoa vai instalar, e não só o código.
+      - name: Experimentar no Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./pc/instaladores/*.deb
+          xvfb-run -a node pc/testes/janela.mjs "/opt/Dan-Wallet/dan-wallet"
+      - name: Experimentar no Mac
+        if: runner.os == 'macOS'
+        run: node pc/testes/janela.mjs "$(ls -d pc/instaladores/mac-arm64/*.app)/Contents/MacOS/Dan-Wallet"
+      - name: Experimentar no Windows
+        if: runner.os == 'Windows'
+        run: node pc/testes/janela.mjs pc/instaladores/win-unpacked/Dan-Wallet.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dan-Wallet-${{ runner.os }}
+          path: |
+            pc/instaladores/*.exe
+            pc/instaladores/*.deb
+            pc/instaladores/*.AppImage
+            pc/instaladores/*.dmg
+          if-no-files-found: error
+          retention-days: 7

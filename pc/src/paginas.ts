@@ -213,7 +213,7 @@ export async function paginaLigar(e: EstadoLigacao): Promise<Html> {
       <ul>
         <li>Têm de estar os dois na mesma rede Wi-Fi. As redes de convidados costumam separar os aparelhos.</li>
         <li>Desliga a VPN, no telemóvel e no computador.</li>
-        <li>Se o Windows perguntar, deixa o Node.js receber ligações nesta rede.</li>
+        <li>Se o Windows perguntar, deixa o ${nome} receber ligações nesta rede.</li>
         <li>Escolhe abaixo a placa que está ligada ao Wi-Fi ou ao router.</li>
       </ul>
       <form method="post" action="/placa">

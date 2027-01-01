@@ -18,8 +18,8 @@ header > div, main { max-width: 960px; margin: 0 auto; padding: 0 24px; }
 header > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 header strong { font-size: 18px; padding: 14px 0; }
 header small { margin-left: auto; }
-nav { display: flex; flex-wrap: wrap; gap: 4px; }
-nav a { padding: 14px 12px; color: var(--suave); text-decoration: none; border-bottom: 3px solid transparent; }
+nav { display: flex; flex-wrap: wrap; gap: 2px; }
+nav a { padding: 14px 8px; color: var(--suave); text-decoration: none; border-bottom: 3px solid transparent; }
 nav a:hover { color: var(--texto); }
 nav a[aria-current] { color: var(--texto); font-weight: 600; border-color: var(--principal); }
 main { flex: 1; width: 100%; padding-top: 28px; padding-bottom: 64px; }
@@ -75,7 +75,7 @@ button.principal, a.principal { background: var(--principal); color: var(--sobre
   /* O nome e o olho ficam na primeira linha, e os separadores por baixo. */
   header strong { order: -2; padding-bottom: 6px; }
   header > div > .olho, header > div > form { order: -1; margin-left: auto; }
-  header nav { width: 100%; margin: 0 -12px; }
+  header nav { width: 100%; margin: 0 -8px; }
 }
 .principio { display: block; width: fit-content; color: var(--texto); text-decoration: none; }
 .principio h1 { font-size: 18px; font-weight: 400; color: var(--suave); }

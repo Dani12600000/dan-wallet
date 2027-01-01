@@ -45,7 +45,7 @@ New-Item -ItemType Directory -Force $Copia | Out-Null
 New-Item -ItemType File -Force $marca | Out-Null
 
 Write-Host '== Copiar o projeto'
-robocopy $raiz $Copia /MIR /XD node_modules .git .expo apk dist "$raiz\app\android" "$Copia\app\android" /XF '.copia-*' /NFL /NDL /NJH /NJS /NP
+robocopy $raiz $Copia /MIR /XD node_modules .git .expo apk dist pronto instaladores "$raiz\app\android" "$Copia\app\android" /XF '.copia-*' /NFL /NDL /NJH /NJS /NP
 if ($LASTEXITCODE -ge 8) { throw 'Falhou: Copiar o projeto' }
 
 # So reinstala ou recria o projeto Android quando o que os define mudou.

@@ -5,6 +5,8 @@ expo-env.d.ts
 app/android/
 app/ios/
 dist/
+pc/pronto/
+pc/instaladores/
 *.log
 
 # Nunca vão para o Git: chaves, APK e cópias de dados

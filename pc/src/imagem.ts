@@ -116,7 +116,7 @@ document.getElementById('copiar').onclick = async () => {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]);
     feito('Copiada. Cola-a na conversa com Ctrl+V.');
   } catch {
-    feito('O browser não deixou copiar. Usa "Guardar imagem".', false);
+    feito('Não consegui copiar. Usa "Guardar imagem".', false);
   }
 };
 document.getElementById('guardar').onclick = async () => {

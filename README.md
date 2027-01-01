@@ -13,7 +13,7 @@ Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet
 - **Dívidas:** quem te deve e a quem deves, com pagamentos em partes, data-limite e uma imagem para enviar à pessoa. Os juros são opcionais, com a percentagem e o mínimo que escolheres.
 - **Contas:** separa dinheiro de donos diferentes que anda na mesma carteira.
 - **Histórico:** pesquisar, corrigir e apagar registos antigos. O resto recalcula-se sozinho.
-- **Computador:** faz quase tudo o mesmo numa página no computador, ligada ao telemóvel pela rede de casa.
+- **Computador:** faz quase tudo o mesmo num programa para Windows, Linux e Mac, ligado ao telemóvel pela rede de casa.
 - **Privacidade:** esconder os valores, abrir com a impressão digital e cópias de segurança.
 
 É para Android, em português e só com euros.
@@ -22,7 +22,7 @@ Começou por ser um projeto pessoal: a carteira do Dan, e daí o nome Dan Wallet
 
 - `nucleo/`: regras do dinheiro e base de dados, em TypeScript puro, com testes.
 - `app/`: a app, em Expo. O nome visível está em `app/nome.json`.
-- `pc/`: o programa do computador, que recebe os dados da app e os mostra numa página.
+- `pc/`: o programa do computador: recebe os dados da app e mostra-os numa página, dentro de uma janela própria.
 - `treino/`: ensinar a câmara a reconhecer notas e moedas, em Python.
 - `scripts/`: gerar e instalar o APK.
 - `IDEIAS.md`: sugestões por fazer.
@@ -43,23 +43,36 @@ Em cada versão nova, aumenta `version` e `versionCode` em `app/app.config.ts`.
 
 ## No computador
 
-Abre `Abrir no computador.cmd` com dois cliques (ou `npm run computador`). A página abre no browser e pede a palavra-passe das cópias; a janela preta tem de ficar aberta. Na app, Definições → Computador → Emparelhar lê o QR da página, uma única vez.
+Instala o programa e abre-o: pede a palavra-passe das cópias, que escolhes da primeira vez. Na app, Definições → Computador → Emparelhar lê o QR que está em "Telemóvel", uma única vez.
 
-A partir daí ligam-se sozinhos na mesma rede, com a app aberta: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
+O programa ainda não é assinado, por isso o sistema avisa antes de o abrir pela primeira vez. No Windows, carrega em "Mais informações" e depois em "Executar mesmo assim". Se a firewall perguntar, deixa-o receber ligações na tua rede.
+
+A partir daí ligam-se sozinhos na mesma rede, com a app e o programa abertos: o que se faz na página entra no telemóvel, e o que muda no telemóvel aparece na página. Os dados a sério estão só no telemóvel, que recusa o que não bater certo.
 
 A página mostra a última cópia com os pedidos à espera já aplicados (`pc/src/vista.ts`), pelas mesmas regras que a app usa para os gravar (`nucleo/src/bd/remoto.ts`). Para um pedido novo, acrescenta-o a `nucleo/src/remoto.ts` e sobe `VERSAO_REMOTO`: uma app antiga não recebe pedidos que não sabe gravar.
 
 - **Na rede**, cada pedido e cada resposta vão cifrados em AES-256-GCM com uma chave combinada ao emparelhar. A chave fica na zona segura do Android e, no computador, em `ligacao.segredo`, cifrada com a palavra-passe. O programa só ouve na placa de rede escolhida, e a página só abre neste computador.
-- **As cópias** ficam em `Documentos\Carteira`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.
+- **As cópias** ficam em `Documentos\Dan-Wallet`, cifradas com a palavra-passe (scrypt e AES-256-GCM). Sem a palavra-passe não há forma de as abrir. Os dados decifrados só existem em memória; os CSV exportados não vão cifrados. Das cópias automáticas (`-auto`) fica a última de cada dia; as outras nunca se apagam sozinhas.
+- **A pasta antiga:** até à versão 0.10.1 chamava-se `Carteira`. Quem já lá tem cópias continua a usá-la (`pc/src/pasta.ts`).
 - **O olho** da página é independente do da app. Os valores são tapados no programa, antes de a página sair (`moldura`, em `pc/src/paginas.ts`), e só a palavra-passe os volta a mostrar.
 - O formato dos pedidos está em `nucleo/src/ligacao.ts` e o dos ficheiros em `pc/src/cofre.ts`.
 - Para experimentar sem mexer nas cópias a sério, define `CARTEIRA_PASTA` com outra pasta.
+
+### Fazer os instaladores
+
+```powershell
+npm run computador
+npm run instalador
+node pc/testes/janela.mjs pc/instaladores/win-unpacked/Dan-Wallet.exe
+```
+
+O primeiro abre a janela a partir do código. O segundo faz o instalador do sistema onde corre, em `pc/instaladores`. O terceiro abre o programa já feito, numa pasta à parte, e confirma que funciona. Os de Linux (`.deb` e AppImage) e de Mac (`.dmg`) fazem-se no GitHub, em Actions → "Programa do computador". A janela está em `pc/src/janela.ts` e os instaladores em `pc/instalador.mjs`; a versão é a de `pc/package.json`.
 
 ## Câmara
 
 A câmara é um módulo próprio (`app/modules/contador`, em Kotlin): corre em cada imagem duas redes pequenas, no telemóvel e sem internet. A primeira (YOLOX-Nano) encontra as notas e moedas; a segunda diz o valor de cada moeda, vista de perto, ou que afinal não é uma. As regras que juntam várias imagens seguidas e comparam os tamanhos das moedas estão em `nucleo/src/camara.ts`. O que se conta só entra na carteira ao gravar um Gastei ou um Recebi.
 
-Quando se corrige uma fotografia, ela segue para o computador emparelhado e fica em `Documentos\Carteira\exemplos`, sem cifra. Podes apagá-las à vontade. Para treinar com elas:
+Quando se corrige uma fotografia, ela segue para o computador emparelhado e fica em `exemplos`, na pasta das cópias, sem cifra. O treino procura-as em `Documentos\Carteira`, ou na pasta que estiver em `CARTEIRA_PASTA`. Podes apagá-las à vontade. Para treinar com elas:
 
 ```powershell
 python treino/enganos.py

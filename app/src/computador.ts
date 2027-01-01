@@ -107,7 +107,7 @@ async function ligar(url: string, corpo: Uint8Array, tempo: number): Promise<{ e
         '• o programa está fechado, ou falta escrever a palavra-passe na página',
         '• não estão os dois na mesma rede Wi-Fi',
         '• há uma VPN ligada num deles',
-        '• a firewall do Windows está a bloquear o Node.js',
+        '• a firewall do Windows está a bloquear o programa',
         '• o endereço do computador mudou: se a página mostrar um QR, emparelha outra vez',
         `\nDetalhe: ${mensagemDeErro(e)}`,
       ].join('\n'),

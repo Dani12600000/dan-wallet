@@ -7,7 +7,8 @@
     "pc"
   ],
   "scripts": {
-    "computador": "npm start -w pc",
+    "computador": "npm run janela -w pc",
+    "instalador": "npm run instalador -w pc",
     "test": "npm test --workspaces --if-present",
     "tipos": "npm run tipos --workspaces"
   },

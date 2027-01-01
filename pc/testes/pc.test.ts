@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
@@ -33,6 +33,7 @@ import { exportarCsv } from '../src/csv';
 import { html } from '../src/html';
 import { lerFiltro, paginaHistorico, paginaInicio } from '../src/paginas';
 import { listarPlacas } from '../src/rede';
+import { escolherPasta } from '../src/pasta';
 import { arrancar, type Programa } from '../src/servidor';
 
 const SENHA = 'cavalo certo bateria';
@@ -71,6 +72,17 @@ const exemplo = (comJuros = true) =>
     await registarPagamento(bd, dividaId, 250, {}, new Date(2026, 11, 30, 12, 0).getTime());
     if (comJuros) await gravarJuros(bd, { minimo: 1000, taxa: 1000 });
   });
+
+it('usa a pasta com o nome novo, a não ser que as cópias já estejam na antiga', () => {
+  const [a, b] = [join(pasta, 'a'), join(pasta, 'b')];
+  expect(escolherPasta([a, b], {})).toBe(join(a, 'Dan-Wallet'));
+  // Uma pasta qualquer chamada Carteira não conta.
+  mkdirSync(join(a, 'Carteira'), { recursive: true });
+  expect(escolherPasta([a, b], {})).toBe(join(a, 'Dan-Wallet'));
+  new Cofre(join(b, 'Carteira'), SENHA).guardar(Buffer.from('x'), Date.now());
+  expect(escolherPasta([a, b], {})).toBe(join(b, 'Carteira'));
+  expect(escolherPasta([a, b], { CARTEIRA_PASTA: 'outra' })).toBe('outra');
+});
 
 describe('cifra e cofre', () => {
   it('só abre com a mesma chave e o mesmo contexto', () => {
